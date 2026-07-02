@@ -1,21 +1,12 @@
 # ============================================================================
-# 배포 자동화 (P0-1) — 현재 비활성 상태 (deploy 잡의 `if: false`)
+# 배포 자동화 (P0-1) — 활성 (2026-07-03, VERCEL_* 시크릿 3개 등록 완료)
 #
-# [비활성 사유] 2026-07-02 기준 아래 필수 시크릿이 repo에 미설정됨
-#   (gh secret list --repo baramgay/eum 확인 결과):
-#   - VERCEL_TOKEN          : Vercel 개인 액세스 토큰 (vercel.com/account/tokens)
-#   - VERCEL_ORG_ID         : .vercel/project.json 의 orgId
-#   - VERCEL_PROJECT_ID     : .vercel/project.json 의 projectId
-#   - SUPABASE_PROJECT_ID   : Supabase 프로젝트 ref (대시보드 URL의 ref)
+# Vercel 배포: master push → CI 통과 시 자동 실행.
+# Supabase 마이그레이션 단계는 아래 시크릿이 등록된 경우에만 실행됨:
+#   - SUPABASE_PROJECT_ID   : Supabase 프로젝트 ref (aazlfabntszzhnefqbpe)
 #   - SUPABASE_DB_PASSWORD  : Supabase DB 비밀번호 (db push용)
 #   - SUPABASE_ACCESS_TOKEN : Supabase 개인 액세스 토큰 (supabase link용)
-#
-# [활성화 절차]
-#   1. 위 시크릿 6개 등록:
-#      gh secret set VERCEL_TOKEN --repo baramgay/eum
-#      (나머지 5개도 동일한 방식으로 등록)
-#   2. 아래 deploy 잡의 `if: false` 줄 삭제
-#   3. master push → Actions에서 CI 통과 후 자동 배포 확인
+#   등록: gh secret set SUPABASE_ACCESS_TOKEN --repo baramgay/eum
 # ============================================================================
 name: Deploy
 
@@ -33,7 +24,6 @@ jobs:
     name: Deploy to Vercel
     runs-on: ubuntu-latest
     needs: ci
-    if: false
 
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -56,12 +46,15 @@ jobs:
         run: npm ci
 
       - name: Install Supabase CLI
+        if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npm install -g supabase
 
       - name: Link Supabase project
+        if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx supabase link --project-ref ${{ secrets.SUPABASE_PROJECT_ID }}
 
       - name: Apply Supabase migrations
+        if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx supabase db push --include-all
         env:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
