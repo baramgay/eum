@@ -118,7 +118,7 @@ test.describe('AI 질의', () => {
     const exportBtn = page.getByRole('button', { name: '내보내기' })
     await exportBtn.click()
 
-    const menu = page.getByRole('menu', { name: '대화 낳기 옵션' })
+    const menu = page.getByRole('menu', { name: '대화 내보내기 옵션' })
     await expect(menu).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: /Markdown/ })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: /JSON/ })).toBeVisible()
