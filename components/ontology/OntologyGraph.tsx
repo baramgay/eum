@@ -17,9 +17,19 @@ import {
 import { extent } from 'd3-array'
 import { scaleLinear, scaleBand } from 'd3-scale'
 import { hierarchy, tree } from 'd3-hierarchy'
+import dynamic from 'next/dynamic'
 import { Btn } from '@/components/ui'
 import { useTheme } from '@/components/theme/ThemeProvider'
-import KakaoOntologyMap from '@/components/ontology/KakaoOntologyMap'
+
+// Kakao SDK는 브라우저 전용이므로 SSR 제외
+const KakaoOntologyMap = dynamic(() => import('@/components/ontology/KakaoOntologyMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full flex items-center justify-center bg-gray-50 dark:bg-gray-900 text-xs text-gray-500 dark:text-gray-400">
+      지도 모듈 불러오는 중...
+    </div>
+  ),
+})
 import type { OntologyNode, OntologyEdge } from '@/lib/ontology-utils'
 import { parseProps } from '@/lib/ontology-utils'
 import type { GraphLayoutType, AnalyticsResult } from '@/lib/ontology/types'
@@ -1544,12 +1554,15 @@ export default function OntologyGraph({
 
         {/* 지도 오버레이 — Kakao 지도 패널 */}
         {showMap && (
-          <div className="absolute bottom-14 left-3 z-20 rounded-xl overflow-hidden shadow-xl w-80 h-72 border border-white/10">
+          <div className="absolute bottom-14 left-3 z-20 rounded-xl overflow-hidden shadow-xl w-80 h-72 border border-gray-200 dark:border-white/10 bg-white dark:bg-gray-900">
             <KakaoOntologyMap
               nodes={displayNodes}
               links={displayEdges}
               selectedId={selected?.obj_id ?? null}
-              onSelect={node => onSelectProp?.(node)}
+              onSelect={node => {
+                setSelected(node ? { ...node } : null)
+                onSelectProp?.(node)
+              }}
               className="w-full h-full"
             />
           </div>

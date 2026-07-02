@@ -1090,7 +1090,8 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
       return
     }
     const levels = session.column_values[groupVar] ?? []
-    const selected = levelValues[groupVar] ?? levels
+    // 레벨 3개 이상이면 기본값을 처음 2개로 트림 (전체 선택 기본값이 max 2 제약과 충돌해 실행 버튼이 잠기는 문제 방지)
+    const selected = levelValues[groupVar] ?? (levels.length > 2 ? levels.slice(0, 2) : levels)
     setGroupValues(selected.length === 2 ? selected : [])
   }, [selectedAnalysis, assigned.group, levelValues, session])
 
@@ -1187,12 +1188,14 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
       }
     }
 
-    // t-검정/Mann-Whitney: 3개 이상 범주일 때 2개 선택
+    // t-검정/Mann-Whitney: 집단변수 레벨 2개 필요 (레벨 1개면 422 사전 차단)
     if ((selectedAnalysis.id === 'independent_ttest' || selectedAnalysis.id === 'mann_whitney_u') && session) {
       const groupVar = assigned.group?.[0]
       if (groupVar) {
         const values = session.column_values[groupVar] ?? []
-        if (values.length > 2 && groupValues.length !== 2) {
+        if (values.length > 0 && values.length < 2) {
+          messages.push(`「${groupVar}」는 레벨이 1개라 두 집단 비교에 사용할 수 없습니다.`)
+        } else if (values.length > 2 && groupValues.length !== 2) {
           messages.push('비교할 범주 2개를 선택하세요.')
         }
       }
@@ -1288,7 +1291,7 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
     setShowHistory(false)
   }
 
-  // ── CSV 난볶내기 ─────────────────────────────
+  // ── CSV 내보내기 ─────────────────────────────
 
   function exportCSV() {
     if (!result?.tables || result.tables.length === 0) return
@@ -1844,6 +1847,8 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
                     {selectedAnalysis.variableSlots.map(slot => {
                       const cols = filteredCols(slot.filter)
                       const sel  = assigned[slot.key] ?? []
+                      // 집단·요인 슬롯: 레벨 1개 변수는 집단 비교가 불가능하므로 사전 비활성
+                      const isGroupingSlot = slot.key === 'group' || slot.key === 'factor'
                       return (
                         <div key={slot.key}>
                           <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2">
@@ -1861,21 +1866,33 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
                             {cols.length === 0 && (
                               <p className="p-3 text-xs text-gray-400 dark:text-gray-300">해당 타입 변수 없음</p>
                             )}
-                            {cols.map(col => (
+                            {cols.map(col => {
+                              const levelCount = (session.column_values[col.name] ?? []).length
+                              const tooFewLevels = isGroupingSlot && col.type !== 'scale' && levelCount > 0 && levelCount < 2
+                              return (
                               <button
                                 key={col.name}
                                 onClick={() => assignVariable(slot.key, col.name, slot.multi)}
+                                disabled={tooFewLevels}
                                 className={`w-full text-left px-3 py-2 text-sm border-b border-gray-100 dark:border-gray-700 last:border-0 flex items-center gap-2 transition-colors
-                                  ${sel.includes(col.name)
-                                    ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 font-medium'
-                                    : 'hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'}`}
+                                  ${tooFewLevels
+                                    ? 'opacity-50 cursor-not-allowed text-gray-400 dark:text-gray-500'
+                                    : sel.includes(col.name)
+                                      ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 font-medium'
+                                      : 'hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'}`}
                               >
                                 <Badge variant={typeToBadgeVariant[col.type]} size="sm">
                                   {typeLabel[col.type]}
                                 </Badge>
                                 {col.name}
+                                {tooFewLevels && (
+                                  <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500">
+                                    레벨 1개
+                                  </span>
+                                )}
                               </button>
-                            ))}
+                              )
+                            })}
                           </div>
                           {sel.length > 0 && (
                             <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">선택됨: {sel.join(', ')}</p>
@@ -1887,8 +1904,8 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
                             if (levels.length === 0) return null
                             const isCategorical = session.columns.find(c => c.name === varName)?.type !== 'scale'
                             if (!isCategorical) return null
-                            const selectedLevels = levelValues[varName] ?? levels
                             const isTwoGroupTest = (selectedAnalysis.id === 'independent_ttest' || selectedAnalysis.id === 'mann_whitney_u') && slot.key === 'group'
+                            const selectedLevels = levelValues[varName] ?? (isTwoGroupTest && levels.length > 2 ? levels.slice(0, 2) : levels)
                             return (
                               <LevelSelector
                                 key={varName}

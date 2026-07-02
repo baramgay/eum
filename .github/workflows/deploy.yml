@@ -1,3 +1,22 @@
+# ============================================================================
+# 배포 자동화 (P0-1) — 현재 비활성 상태 (deploy 잡의 `if: false`)
+#
+# [비활성 사유] 2026-07-02 기준 아래 필수 시크릿이 repo에 미설정됨
+#   (gh secret list --repo baramgay/eum 확인 결과):
+#   - VERCEL_TOKEN          : Vercel 개인 액세스 토큰 (vercel.com/account/tokens)
+#   - VERCEL_ORG_ID         : .vercel/project.json 의 orgId
+#   - VERCEL_PROJECT_ID     : .vercel/project.json 의 projectId
+#   - SUPABASE_PROJECT_ID   : Supabase 프로젝트 ref (대시보드 URL의 ref)
+#   - SUPABASE_DB_PASSWORD  : Supabase DB 비밀번호 (db push용)
+#   - SUPABASE_ACCESS_TOKEN : Supabase 개인 액세스 토큰 (supabase link용)
+#
+# [활성화 절차]
+#   1. 위 시크릿 6개 등록:
+#      gh secret set VERCEL_TOKEN --repo baramgay/eum
+#      (나머지 5개도 동일한 방식으로 등록)
+#   2. 아래 deploy 잡의 `if: false` 줄 삭제
+#   3. master push → Actions에서 CI 통과 후 자동 배포 확인
+# ============================================================================
 name: Deploy
 
 on:

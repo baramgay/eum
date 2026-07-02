@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useTheme } from '@/components/theme/ThemeProvider'
 import { createFocusTrap } from '@/lib/focus-trap'
 import SortableTable from '@/components/common/SortableTable'
+import QuotaBadge from '@/components/common/QuotaBadge'
 import {
   Search, BarChart2, Table2, HelpCircle, ExternalLink,
   MessageSquare, Plus, Trash2, Download, Share2, Copy, Check,
@@ -92,7 +93,7 @@ interface SqlQueryState {
   phase: 'idle' | 'generated' | 'executed'
 }
 
-function SqlQueryPanel() {
+function SqlQueryPanel({ onUsage }: { onUsage?: () => void }) {
   const [state, setState] = useState<SqlQueryState>({
     question: '',
     generatedSql: '',
@@ -136,6 +137,7 @@ function SqlQueryPanel() {
         phase: 'executed',
         error: '',
       })
+      onUsage?.()
     } catch (e) {
       update({ loading: false, error: e instanceof Error ? e.message : '요청 실패' })
     }
@@ -859,6 +861,7 @@ export default function AiQueryClient() {
   const [exampleCategory, setExampleCategory] = useState('전체')
   const [examples, setExamples] = useState<ExampleItem[]>(DEFAULT_EXAMPLES)
   const [serverConvIds, setServerConvIds] = useState<Record<string, string>>({})
+  const [quotaRefresh, setQuotaRefresh] = useState(0)
 
   const currentConv = useMemo(
     () => conversations.find(c => c.id === currentId) ?? null,
@@ -982,8 +985,9 @@ export default function AiQueryClient() {
         ))
       })
       .catch(() => {})
+  // conversations는 메시지 추가마다 바뀌므로 의도적으로 제외 (위 가드가 중복 조회 차단)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentId])
+  }, [currentId, serverConvIds])
 
   // persist
   useEffect(() => {
@@ -1195,6 +1199,7 @@ export default function AiQueryClient() {
     } finally {
       setLoading(false)
       setQuery('')
+      setQuotaRefresh(n => n + 1)
     }
   }
 
@@ -1354,6 +1359,7 @@ export default function AiQueryClient() {
                   SQL 질의
                 </button>
               </div>
+              <QuotaBadge refreshKey={quotaRefresh} variant="surface" className="ml-1" />
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400">
               {aiMode === 'chat'
@@ -1388,7 +1394,7 @@ export default function AiQueryClient() {
                   id="ai-export-menu"
                   ref={exportMenuRef}
                   role="menu"
-                  aria-label="대화 낳기 옵션"
+                  aria-label="대화 내보내기 옵션"
                   className="absolute right-0 top-full mt-1 bg-white dark:bg-gray-900 border rounded-md shadow-lg py-1 z-20 min-w-[120px]"
                 >
                     <button
@@ -1424,7 +1430,7 @@ export default function AiQueryClient() {
         {/* SQL 질의 모드 패널 */}
         {aiMode === 'sql' && (
           <div className="flex-1 overflow-hidden">
-            <SqlQueryPanel />
+            <SqlQueryPanel onUsage={() => setQuotaRefresh(n => n + 1)} />
           </div>
         )}
 

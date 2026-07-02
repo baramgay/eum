@@ -325,46 +325,31 @@ export default function KakaoOntologyMap({
 
     return (
       <div
+        className="absolute top-3 left-3 rounded-xl shadow-xl px-4 py-3.5 min-w-[200px] max-w-[280px] text-[13px] bg-white/[0.98] dark:bg-gray-900/[0.98] text-gray-800 dark:text-gray-200"
         style={{
-          position: 'absolute',
-          top: 12,
-          left: 12,
           zIndex: 200,
-          background: 'rgba(255,255,255,0.98)',
-          borderRadius: 14,
-          boxShadow: '0 4px 24px rgba(0,0,0,0.14)',
-          padding: '14px 16px',
-          minWidth: 200,
-          maxWidth: 280,
           fontFamily: "-apple-system,BlinkMacSystemFont,'Pretendard',sans-serif",
-          fontSize: 13,
-          color: '#1f2937',
           border: `1.5px solid ${color}`,
         }}
       >
         {/* 헤더 */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-          <span style={{ fontSize: 18 }}>{icon}</span>
+        <div className="flex items-center gap-2 mb-2">
+          <span className="text-lg">{icon}</span>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 14, color: '#111' }}>{node.label}</div>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 }}>
+            <div className="font-bold text-sm text-gray-900 dark:text-gray-100">{node.label}</div>
+            <div className="flex gap-1.5 items-center mt-0.5">
               <span
-                style={{
-                  fontSize: 11, fontWeight: 600, color: '#fff',
-                  background: color, padding: '1px 8px', borderRadius: 99,
-                }}
+                className="text-[11px] font-semibold text-white px-2 rounded-full"
+                style={{ background: color }}
               >
                 {node.obj_type}
               </span>
-              <span style={{ fontSize: 11, color: '#9CA3AF' }}>연결 {degree}개</span>
+              <span className="text-[11px] text-gray-400 dark:text-gray-500">연결 {degree}개</span>
             </div>
           </div>
           <button
             onClick={(e) => { e.stopPropagation(); setPopupNode(null) }}
-            style={{
-              marginLeft: 'auto', background: 'none', border: 'none',
-              cursor: 'pointer', color: '#9CA3AF', fontSize: 16, lineHeight: 1, padding: 2,
-            }}
+            className="ml-auto bg-transparent border-none cursor-pointer text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 text-base leading-none p-0.5"
             aria-label="닫기"
           >
             ×
@@ -373,12 +358,12 @@ export default function KakaoOntologyMap({
 
         {/* 속성 테이블 */}
         {displayKV.length > 0 && (
-          <table style={{ width: '100%', fontSize: 11, borderCollapse: 'collapse' }}>
+          <table className="w-full text-[11px] border-collapse">
             <tbody>
               {displayKV.map(([k, v]) => (
-                <tr key={k} style={{ borderTop: '1px solid #F3F4F6' }}>
-                  <td style={{ padding: '4px 8px 4px 0', color: '#6B7280', fontWeight: 500, whiteSpace: 'nowrap' }}>{k}</td>
-                  <td style={{ padding: '4px 0', color: '#374151', wordBreak: 'break-all' }}>{v}</td>
+                <tr key={k} className="border-t border-gray-100 dark:border-gray-800">
+                  <td className="py-1 pr-2 text-gray-500 dark:text-gray-400 font-medium whitespace-nowrap">{k}</td>
+                  <td className="py-1 text-gray-700 dark:text-gray-300 break-all">{v}</td>
                 </tr>
               ))}
             </tbody>
@@ -411,10 +396,11 @@ export default function KakaoOntologyMap({
           {loadState === 'loading' ? (
             <>
               <div
+                className="border-slate-200 dark:border-slate-700"
                 style={{
                   width: 32, height: 32,
-                  border: '3px solid #E2E8F0',
-                  borderTopColor: '#3B82F6',
+                  borderWidth: 3, borderStyle: 'solid',
+                  borderTopColor: '#2563eb',
                   borderRadius: '50%',
                   animation: 'kom-spin 1s linear infinite',
                 }}

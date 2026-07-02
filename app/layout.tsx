@@ -4,6 +4,7 @@ import { Toaster } from 'react-hot-toast'
 import { ThemeProvider } from '@/components/theme/ThemeProvider'
 import RealtimeProvider from '@/components/realtime/RealtimeProvider'
 import GuideChatbot from '@/components/common/GuideChatbotDynamic'
+import SessionExpiredBanner from '@/components/common/SessionExpiredBanner'
 import './globals.css'
 
 const pretendard = localFont({
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           본문으로 바로가기
         </a>
         <ThemeProvider>
+          <SessionExpiredBanner />
           <RealtimeProvider>
             <div id="main-content" tabIndex={-1} className="outline-none">
               {children}

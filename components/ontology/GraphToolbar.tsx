@@ -21,6 +21,7 @@ import {
 import { Btn, Input, Select } from '@/components/ui'
 import type { GraphLayoutType } from '@/lib/ontology/types'
 import type { OntologyNode } from '@/lib/ontology-utils'
+import { extractGeoCoord } from '@/lib/ontology/layout-helpers'
 
 export interface GraphToolbarProps {
   layout: GraphLayoutType
@@ -105,6 +106,11 @@ export default function GraphToolbar({
   const inputRef = useRef<HTMLInputElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const helpRef = useRef<HTMLDivElement>(null)
+
+  const geoNodeCount = useMemo(
+    () => nodes.reduce((acc, n) => acc + (extractGeoCoord(n.props) !== null ? 1 : 0), 0),
+    [nodes]
+  )
 
   const suggestions = useMemo(() => {
     const q = searchTerm.trim().toLowerCase()
@@ -312,14 +318,25 @@ export default function GraphToolbar({
         <Btn onClick={onToggleFullscreen} variant="secondary" size="sm" title="전체화면">
           {fullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
         </Btn>
-        <Btn
-          onClick={onToggleMap}
-          variant={showMap ? 'primary' : 'secondary'}
-          size="sm"
-          title="지도 오버레이 (Kakao Map 통합 TODO)"
+        <span
+          title={
+            geoNodeCount === 0
+              ? '좌표 속성(lat/lng)을 가진 노드가 없어 지도 오버레이를 사용할 수 없습니다'
+              : `지도 오버레이 ${showMap ? '끄기' : '켜기'} (좌표 보유 노드 ${geoNodeCount}개)`
+          }
+          className="inline-flex"
         >
-          <Map className="w-3.5 h-3.5" /> 지도
-        </Btn>
+          <Btn
+            onClick={onToggleMap}
+            variant={showMap ? 'primary' : 'secondary'}
+            size="sm"
+            disabled={geoNodeCount === 0}
+            aria-pressed={showMap}
+            aria-label="지도 오버레이 켜기/끄기"
+          >
+            <Map className="w-3.5 h-3.5" /> 지도
+          </Btn>
+        </span>
         <Btn onClick={onExportPng} loading={exporting} variant="secondary" size="sm" title="PNG 내보내기">
           <Camera className="w-3.5 h-3.5" /> PNG
         </Btn>
