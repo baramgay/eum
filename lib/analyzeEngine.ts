@@ -32,6 +32,32 @@ export function normalCDF(x: number): number {
   return 0.5 * (1 + erf(x / Math.SQRT2))
 }
 
+// 역정규 누적분포 Φ⁻¹ (Acklam 근사, 상대오차 < 1.15e-9)
+function normalQuantile(p: number): number {
+  if (p <= 0) return -Infinity
+  if (p >= 1) return Infinity
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239]
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572]
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783]
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416]
+  const pLow = 0.02425
+  let q: number, r: number
+  if (p < pLow) {
+    q = Math.sqrt(-2 * Math.log(p))
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+  }
+  if (p <= 1 - pLow) {
+    q = p - 0.5
+    r = q * q
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+      (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
+  }
+  q = Math.sqrt(-2 * Math.log(1 - p))
+  return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+    ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+}
+
 // 연속 분수를 이용한 불완전 베타 함수 (Numerical Recipes 알고리즘)
 function betaCF(a: number, b: number, x: number): number {
   const MAXIT = 200
@@ -478,7 +504,7 @@ function runFrequencies(rows: Row[], variables: Variables): Record<string, unkno
   return { title: '빈도 분석', tables, charts }
 }
 
-// Shapiro-Wilk 근사 (Royston 1992)
+// Shapiro-Wilk (Royston 1995, AS R94)
 function shapiroWilk(arr: number[]): { stat: number, p: number } {
   const n = arr.length
   if (n < 3) return { stat: NaN, p: NaN }
@@ -500,25 +526,62 @@ function shapiroWilk(arr: number[]): { stat: number, p: number } {
     p = Math.min(1, Math.max(0, p))
     return { stat: round4(d), p: round4(p) }
   }
-  // Shapiro-Wilk W 통계 근사 (간소화)
+  // Royston 1995 (AS R94) — scipy.stats.shapiro와 동일 알고리즘
   const sorted = sortedArr(arr)
-  const m = mean(sorted)
-  const ss = sorted.reduce((s, v) => s + (v - m) ** 2, 0)
+  const xm = mean(sorted)
+  const ss = sorted.reduce((s, v) => s + (v - xm) ** 2, 0)
   if (ss === 0) return { stat: 1, p: 1 }
-  // W 근사 계수 (Shapiro 1965 간소화)
-  let b = 0
-  const m2 = Math.floor(n / 2)
-  for (let i = 0; i < m2; i++) {
-    const ci = (sorted[n - 1 - i] - sorted[i])
-    b += ci * ci
+
+  // 정규 순서통계량 기대값 m_i = Φ⁻¹((i - 0.375)/(n + 0.25))
+  const mVec = Array.from({ length: n }, (_, i) => normalQuantile((i + 1 - 0.375) / (n + 0.25)))
+  const summ2 = mVec.reduce((s, v) => s + v * v, 0)
+  const rsn = 1 / Math.sqrt(n)
+
+  // 가중치 a_i: 양끝 2개는 다항 보정, 나머지는 phi 정규화
+  const aVec = new Array<number>(n)
+  if (n === 3) {
+    aVec[0] = -Math.SQRT1_2
+    aVec[1] = 0
+    aVec[2] = Math.SQRT1_2
+  } else {
+    const cLast = mVec[n - 1] / Math.sqrt(summ2)
+    const an = cLast + rsn * (0.221157 + rsn * (-0.147981 + rsn * (-2.071190 + rsn * (4.434685 + rsn * -2.706056))))
+    let phi: number
+    if (n > 5) {
+      const cPrev = mVec[n - 2] / Math.sqrt(summ2)
+      const an1 = cPrev + rsn * (0.042981 + rsn * (-0.293762 + rsn * (-1.752461 + rsn * (5.682633 + rsn * -3.582633))))
+      phi = (summ2 - 2 * mVec[n - 1] ** 2 - 2 * mVec[n - 2] ** 2) / (1 - 2 * an * an - 2 * an1 * an1)
+      aVec[n - 1] = an; aVec[0] = -an
+      aVec[n - 2] = an1; aVec[1] = -an1
+      for (let i = 2; i < n - 2; i++) aVec[i] = mVec[i] / Math.sqrt(phi)
+    } else {
+      phi = (summ2 - 2 * mVec[n - 1] ** 2) / (1 - 2 * an * an)
+      aVec[n - 1] = an; aVec[0] = -an
+      for (let i = 1; i < n - 1; i++) aVec[i] = mVec[i] / Math.sqrt(phi)
+    }
   }
-  const w = Math.min(1, b / ss)
-  // p값 근사 (로그 변환 후 정규근사)
-  const ln_w = Math.log(1 - w)
-  const mu = -1.2725 + 1.0521 * Math.log(n)
-  const sigma = 1.0308 - 0.26763 * Math.log(n)
-  const z = (ln_w - mu) / sigma
-  const p = 1 - normalCDF(z)
+
+  let bSum = 0
+  for (let i = 0; i < n; i++) bSum += aVec[i] * sorted[i]
+  const w = Math.min(1, (bSum * bSum) / ss)
+
+  // p값 (Royston 1995 정규 근사)
+  let p: number
+  if (n === 3) {
+    p = (6 / Math.PI) * (Math.asin(Math.sqrt(w)) - Math.asin(Math.sqrt(0.75)))
+  } else if (n <= 11) {
+    const g = -2.273 + 0.459 * n
+    const mu = 0.5440 - 0.39978 * n + 0.025054 * n * n - 0.0006714 * n ** 3
+    const sigma = Math.exp(1.3822 - 0.77857 * n + 0.062767 * n * n - 0.0020322 * n ** 3)
+    const z = (-Math.log(g - Math.log(1 - w)) - mu) / sigma
+    p = 1 - normalCDF(z)
+  } else {
+    const lnN = Math.log(n)
+    const mu = -1.5861 - 0.31082 * lnN - 0.083751 * lnN * lnN + 0.0038915 * lnN ** 3
+    const sigma = Math.exp(-0.4803 - 0.082676 * lnN + 0.0030302 * lnN * lnN)
+    const z = (Math.log(1 - w) - mu) / sigma
+    p = 1 - normalCDF(z)
+  }
   return { stat: round4(w), p: round4(Math.min(1, Math.max(0, p))) }
 }
 
@@ -1240,7 +1303,7 @@ function runChiSquareTest(rows: Row[], variables: Variables): Record<string, unk
   }
 }
 
-// 로지스틱 회귀 (Gradient Descent)
+// 로지스틱 회귀 (Newton-Raphson MLE)
 function sigmoid(x: number): number { return 1 / (1 + Math.exp(-Math.max(-500, Math.min(500, x)))) }
 
 function runLogisticRegression(rows: Row[], variables: Variables): Record<string, unknown> {
@@ -1259,34 +1322,38 @@ function runLogisticRegression(rows: Row[], variables: Variables): Record<string
   const y = yRaw.map(v => String(v) === unique[0] ? 0 : 1)
   const X = validRows.map(r => [1, ...predVars.map(c => Number(r[c]))])
 
-  // Newton-Raphson 최적화 (간소화 GD)
+  // Newton-Raphson (IRLS) — statsmodels Logit MLE와 동일 수렴점
   const p = X[0].length
   let beta = new Array(p).fill(0)
-  const lr = 0.01
-  for (let iter = 0; iter < 200; iter++) {
+  let fisherInv: number[][] | null = null
+  for (let iter = 0; iter < 100; iter++) {
+    const probs = X.map(row => sigmoid(row.reduce((s, v, j) => s + v * beta[j], 0)))
     const grad = new Array(p).fill(0)
+    const fisher = Array.from({ length: p }, () => new Array(p).fill(0))
     for (let i = 0; i < n; i++) {
-      const pred = sigmoid(X[i].reduce((s, v, j) => s + v * beta[j], 0))
-      const err = pred - y[i]
-      for (let j = 0; j < p; j++) grad[j] += err * X[i][j]
+      const err = y[i] - probs[i]
+      const w = Math.max(probs[i] * (1 - probs[i]), 1e-10)
+      for (let a = 0; a < p; a++) {
+        grad[a] += err * X[i][a]
+        for (let b = 0; b < p; b++) fisher[a][b] += w * X[i][a] * X[i][b]
+      }
     }
-    beta = beta.map((b, j) => b - lr * grad[j] / n)
+    const inv = matInverse(fisher)
+    if (!inv) break
+    fisherInv = inv
+    const delta = beta.map((_, a) => inv[a].reduce((s, v, b) => s + v * grad[b], 0))
+    beta = beta.map((b, j) => b + delta[j])
+    if (Math.max(...delta.map(Math.abs)) < 1e-10) break
   }
 
-  // 표준오차 (Fisher information matrix diagonal)
+  // 표준오차 (Fisher 정보 행렬 역행렬 대각)
   const probs = X.map(row => sigmoid(row.reduce((s, v, j) => s + v * beta[j], 0)))
-  const fisher = Array.from({ length: p }, () => new Array(p).fill(0))
-  for (let i = 0; i < n; i++) {
-    const w = probs[i] * (1 - probs[i])
-    for (let a = 0; a < p; a++) for (let b = 0; b < p; b++) fisher[a][b] += w * X[i][a] * X[i][b]
-  }
-  const fisherInv = matInverse(fisher)
-  const se = fisherInv ? beta.map((_, j) => Math.sqrt(Math.abs(fisherInv[j][j]))) : new Array(p).fill(0.1)
+  const se = fisherInv ? beta.map((_, j) => Math.sqrt(Math.abs(fisherInv![j][j]))) : new Array(p).fill(0.1)
 
   const names = ['const', ...predVars]
   const coefRows = beta.map((b, i) => {
     const z = se[i] > 0 ? b / se[i] : 0
-    const p_val = tPValue(z, n - p)  // z근사
+    const p_val = Math.min(1, 2 * (1 - normalCDF(Math.abs(z))))  // Wald z 양측 (statsmodels 동일)
     const or = round4(Math.exp(b))
     const sig = p_val < 0.001 ? '***' : (p_val < 0.01 ? '**' : (p_val < 0.05 ? '*' : ''))
     return [names[i], round4(b), round4(se[i]), round4(z), round4(p_val), or, sig]

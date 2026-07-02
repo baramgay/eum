@@ -387,18 +387,11 @@ describe('linear_regression — statsmodels OLS 대조', () => {
 })
 
 // ────────────────────────────────────────────
-// 로지스틱 회귀 — 엔진-기준값 불일치로 skip
+// 로지스틱 회귀 — statsmodels Logit 대조
 // ────────────────────────────────────────────
 describe('logistic_regression — statsmodels Logit 대조', () => {
-  /**
-   * [불일치 — 엔진 수정 금지 제약에 따라 skip 처리]
-   * 엔진은 학습률 0.01, 200회 고정 경사하강법을 사용해 MLE에 수렴하지 못함.
-   *   statsmodels Logit MLE : const = -12.5062012086, slope = 2.6935700932
-   *   엔진 GD 200회 재현값  : const =  -0.2525318188, slope = 0.1747542950
-   * (엔진 알고리즘을 Python으로 동일 재현해 확인. 계수 규모가 약 15~50배 차이.)
-   * 표준오차(Fisher 정보 기반)도 수렴 전 계수에서 계산되므로 함께 불일치.
-   */
-  test.skip('계수 대조 (엔진 경사하강법 미수렴으로 불일치)', async () => {
+  // 엔진을 Newton-Raphson(IRLS) MLE로 전환(2026-07-02) → statsmodels Logit과 동일 수렴점
+  test('계수 대조 (Newton-Raphson MLE)', async () => {
     const rows = LOGIT_X.map((v, i) => ({ x: v, y: LOGIT_Y[i] }))
     const tables = await analyze('logistic_regression', rows, {
       dependent: ['y'],
@@ -406,36 +399,28 @@ describe('logistic_regression — statsmodels Logit 대조', () => {
     })
     // 회귀계수 행: [변수, B, SE, z, p값, Odds Ratio, 유의성]
     const coef = tables[1].rows
-    expect(num(coef[0][1])).toBeCloseTo(-12.5062012086, 3) // 실제 엔진값: 약 -0.2525
-    expect(num(coef[1][1])).toBeCloseTo(2.6935700932, 3) // 실제 엔진값: 약 0.1748
+    expect(num(coef[0][1])).toBeCloseTo(-12.5062012086, 3)
+    expect(num(coef[1][1])).toBeCloseTo(2.6935700932, 3)
   })
 })
 
 // ────────────────────────────────────────────
-// Shapiro-Wilk 정규성 검정 — 엔진-기준값 불일치로 skip
+// Shapiro-Wilk 정규성 검정 — scipy.stats.shapiro 대조
 // ────────────────────────────────────────────
 describe('normality — scipy.stats.shapiro 대조', () => {
-  /**
-   * [불일치 — 엔진 수정 금지 제약에 따라 skip 처리]
-   * 엔진의 W 계산이 Shapiro-Wilk 계수(a_i, 정규 순서통계량 기반 가중치)를 사용하지 않고
-   * 대칭쌍 범위 제곱합 b = sum((x[n-1-i] - x[i])^2)을 그대로 사용함.
-   * 이 값은 항상 총제곱합(ss)을 초과할 수 있어 W = min(1, b/ss)가 1로 클램프되고 p=1이 됨.
-   *   정규형 표본 A     : scipy W=0.9625040062, p=0.8188921808 / 엔진 W=1.0, p=1.0
-   *   왜도 큰 표본 SKEWED: scipy W=0.7605779333, p=0.0034539396 / 엔진 W=1.0, p=1.0
-   * (엔진 알고리즘을 Python으로 동일 재현해 확인. 비정규 표본도 "정규"로 판정되는 상태.)
-   */
-  test.skip('정규형 표본 (엔진 W 근사식 불일치)', async () => {
+  // 엔진을 Royston 1995(AS R94) 정확 구현으로 교체(2026-07-02) → scipy와 동일 알고리즘
+  test('정규형 표본', async () => {
     const tables = await analyze('normality', A.map(v => ({ value: v })), { variables: ['value'] })
     // 검정 행: [변수, N, 검정 방법, 통계량, p값, 판정]
     const row = tables[0].rows[0]
-    expect(num(row[3])).toBeCloseTo(0.9625040062, 3) // 실제 엔진값: 1.0
-    expect(num(row[4])).toBeCloseTo(0.8188921808, 3) // 실제 엔진값: 1.0
+    expect(num(row[3])).toBeCloseTo(0.9625040062, 3)
+    expect(num(row[4])).toBeCloseTo(0.8188921808, 3)
   })
 
-  test.skip('왜도 큰 표본 (엔진 W 근사식 불일치)', async () => {
+  test('왜도 큰 표본', async () => {
     const tables = await analyze('normality', SKEWED.map(v => ({ value: v })), { variables: ['value'] })
     const row = tables[0].rows[0]
-    expect(num(row[3])).toBeCloseTo(0.7605779333, 3) // 실제 엔진값: 1.0
-    expect(num(row[4])).toBeCloseTo(0.0034539396, 3) // 실제 엔진값: 1.0
+    expect(num(row[3])).toBeCloseTo(0.7605779333, 3)
+    expect(num(row[4])).toBeCloseTo(0.0034539396, 3)
   })
 })
