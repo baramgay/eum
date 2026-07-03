@@ -6,6 +6,7 @@ import { parseCsv } from '@/lib/collector'
 import { randomHex } from '@/lib/utils'
 import { logAction } from '@/lib/audit'
 import { sendEmail, emailSubmissionReceived, CENTER_EMAIL } from '@/lib/email'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
   const userTenant = user.user_metadata?.tenant_id as string
 
   if (all) {
-    if (role !== 'center') return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
+    if (!isPrivilegedRole(role)) return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
     const { data } = await supabase.from('submissions')
       .select('*, consultant_comments(count)').order('submitted_at', { ascending: false })
     return NextResponse.json(data ?? [])

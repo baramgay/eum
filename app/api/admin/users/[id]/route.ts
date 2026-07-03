@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { logAction } from '@/lib/audit'
 import { SlidingWindowRateLimiter } from '@/lib/rate-limit'
 import { updateUserSchema } from '@/lib/admin/users'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,7 +38,7 @@ function rateLimitResponse(result: { allowed: boolean; remaining: number; resetA
 async function requireCenter() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || user.user_metadata?.role !== 'center') return null
+  if (!user || !isPrivilegedRole(user.user_metadata?.role)) return null
   return user
 }
 

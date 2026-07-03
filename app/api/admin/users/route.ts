@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { logAction } from '@/lib/audit'
 import { SlidingWindowRateLimiter } from '@/lib/rate-limit'
 import { createUserSchema, paginationSchema, isPasswordCompliant } from '@/lib/admin/users'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
-  if (user.user_metadata?.role !== 'center')
+  if (!isPrivilegedRole(user.user_metadata?.role))
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const limit = adminRateLimiter.isAllowed(`admin:read:${user.id}`)
@@ -86,7 +87,7 @@ export async function POST(req: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
-  if (user.user_metadata?.role !== 'center')
+  if (!isPrivilegedRole(user.user_metadata?.role))
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const limit = adminRateLimiter.isAllowed(`admin:write:${user.id}`)

@@ -1,4 +1,4 @@
-import { createServiceClient } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'
 import { jsonOk, jsonError } from '@/lib/api'
 
 export interface LineageNode {
@@ -18,7 +18,9 @@ export interface LineageGraph {
 }
 
 export async function GET() {
-  const supabase = await createServiceClient()
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return jsonError('인증이 필요합니다', 401)
 
   const [
     { data: sources, error: srcErr },

@@ -1,12 +1,13 @@
 import { createClient } from '@/lib/supabase/server'
 import { logAction, logTenantStatusChanged } from '@/lib/audit'
 import { jsonError, jsonOk } from '@/lib/api'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export const dynamic = 'force-dynamic'
 
 async function requireCenter(supabase: Awaited<ReturnType<typeof createClient>>) {
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || user.user_metadata?.role !== 'center') return null
+  if (!user || !isPrivilegedRole(user.user_metadata?.role)) return null
   return user
 }
 

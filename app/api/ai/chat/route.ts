@@ -10,7 +10,7 @@ import { generateTraceId } from '@/lib/ai/tracing'
 import { checkAndIncrementQuota } from '@/lib/ai/quotas'
 import { sanitizeForLlm, sanitizeOutput } from '@/lib/ai/safety'
 import { buildDynamicTools } from '@/lib/ai/tools'
-import { generateSql } from '@/lib/ai/nl-to-sql'
+import { generateSql, type AccessScope } from '@/lib/ai/nl-to-sql'
 import { SlidingWindowRateLimiter } from '@/lib/rate-limit'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -33,6 +33,7 @@ async function executeToolCall(
   supabase: SupabaseClient,
   call: ToolCall,
   userId: string,
+  scope: AccessScope,
 ): Promise<{ content: string; result?: QueryResult }> {
   const args = safeJsonParse<Record<string, unknown>>(call.function.arguments) ?? {}
   const name = call.function.name
@@ -101,7 +102,7 @@ async function executeToolCall(
       return { content: JSON.stringify({ error: toolQuota.reason ?? '할당량이 초과되었습니다' }) }
     }
 
-    const generated = await generateSql(supabase, question)
+    const generated = await generateSql(supabase, question, { scope })
     if (!generated) {
       return { content: JSON.stringify({ error: 'SQL 생성에 실패했습니다' }) }
     }
@@ -361,7 +362,11 @@ export async function POST(req: NextRequest) {
     if (first.tool_calls && Array.isArray(first.tool_calls) && first.tool_calls.length > 0) {
       const toolMessages: ChatMessage[] = []
       for (const call of first.tool_calls as ToolCall[]) {
-        const { content, result } = await executeToolCall(supabase, call, user.id)
+        const scope: AccessScope = {
+          role: user.user_metadata?.role as string | undefined,
+          tenantId: user.user_metadata?.tenant_id as string | undefined,
+        }
+        const { content, result } = await executeToolCall(supabase, call, user.id, scope)
         if (result && (call.function.name === 'query_dataset' || call.function.name.startsWith('query_dataset_'))) {
           toolResult = result
         }

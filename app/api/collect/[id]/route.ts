@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { encryptAuthValue, calcNextRunAt, type ScheduleType } from '@/lib/collector'
+import { encryptAuthValue, calcNextRunAt, encryptConnectorConfig, redactConnectorConfig, type ScheduleType } from '@/lib/collector'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -35,7 +35,10 @@ export async function GET(_req: Request, { params }: Params) {
     .order('started_at', { ascending: false })
     .limit(5)
 
-  return NextResponse.json({ source: src, logs: logs ?? [] })
+  return NextResponse.json({
+    source: { ...src, connector_config: redactConnectorConfig(src.connector_config as Record<string, unknown> | null) },
+    logs: logs ?? [],
+  })
 }
 
 export async function PATCH(req: Request, { params }: Params) {
@@ -78,6 +81,9 @@ export async function PATCH(req: Request, { params }: Params) {
     }
     if (key === 'request_body') {
       value = value && typeof value === 'object' ? value : null
+    }
+    if (key === 'connector_config') {
+      value = encryptConnectorConfig(value as Record<string, unknown> | null ?? null)
     }
     updates[key] = value
   }

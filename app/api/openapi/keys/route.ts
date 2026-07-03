@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { generateApiKey } from '@/lib/openapi'
 import { logApiKeyCreated } from '@/lib/audit'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET() {
   const supabase = await createClient()
@@ -19,7 +20,7 @@ export async function GET() {
     .select('key_id, tenant_id, key_prefix, name, description, scope, expires_at, is_active, created_at, last_used_at, call_count')
     .order('created_at', { ascending: false })
 
-  if (role !== 'center') {
+  if (!isPrivilegedRole(role)) {
     query = query.eq('tenant_id', tenantId)
   }
 
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
   }
 
   // center는 임의 tenant_id 지정 가능, 그 외에는 본인 tenant_id만 사용
-  const targetTenantId = role === 'center' && body.tenant_id
+  const targetTenantId = isPrivilegedRole(role) && body.tenant_id
     ? body.tenant_id
     : tenantId
 

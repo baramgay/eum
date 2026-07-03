@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { checkDatasetAccess } from '@/lib/api/auth'
 import {
   computeColumnStat,
   correlationMatrix,
@@ -14,8 +15,13 @@ export async function GET(
 ) {
   const { id } = await params
   const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  // 카탈로그 조회
+  const access = await checkDatasetAccess(supabase, user, id)
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
+
+  // 카탈로그 조회 (원본 통계 산출에 필요한 추가 컬럼)
   const { data: catalog, error: catErr } = await supabase
     .from('catalog')
     .select('table_name, layer, rows')

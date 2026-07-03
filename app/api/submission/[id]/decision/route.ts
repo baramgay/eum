@@ -4,6 +4,7 @@ import { recordDecision } from '@/lib/submission'
 import { logSubmissionDecided } from '@/lib/audit'
 import { sendEmail, emailDecisionNotify, getTenantContactEmail, CENTER_EMAIL } from '@/lib/email'
 import { createNotification } from '@/lib/notifications'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 const VALID_STATUSES = new Set(['approved', 'rejected', 'review'])
 
@@ -17,7 +18,7 @@ export async function POST(
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
   const role = user.user_metadata?.role as string
-  if (role !== 'center') return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
+  if (!isPrivilegedRole(role)) return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const body: { status?: string; decision_note?: string } = await req.json()
   if (!body.status || !VALID_STATUSES.has(body.status)) {

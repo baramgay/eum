@@ -210,6 +210,60 @@ describe('buildWhitelist', () => {
     expect(wl.columns.gold_settlement_index).toContain('year')
     expect(wl.columns.gold_settlement_index).toContain('sigun')
   })
+
+  // 회귀 테스트: nl-to-sql은 service-role 연결로 실행되어 RLS가 적용되지 않으므로,
+  // center/admin이 아닌 호출자는 화이트리스트 구성 단계에서 공개(is_open)·자신의 tenant
+  // 데이터셋으로만 카탈로그 조회가 제한되어야 한다 (교차 테넌트 데이터 유출 방지).
+  describe('scope 기반 카탈로그 스코핑', () => {
+    function createCatalogSpySupabase() {
+      const eqCalls: unknown[][] = []
+      const orCalls: unknown[][] = []
+      const chain: Record<string, jest.Mock> = {}
+      const build = () => chain
+      chain.select = jest.fn().mockImplementation(() => build())
+      chain.not = jest.fn().mockImplementation(() => build())
+      chain.eq = jest.fn().mockImplementation((...args: unknown[]) => { eqCalls.push(args); return build() })
+      chain.or = jest.fn().mockImplementation((...args: unknown[]) => { orCalls.push(args); return build() })
+      chain.like = jest.fn().mockImplementation(() => build())
+      chain.in = jest.fn().mockImplementation(() => build())
+      chain.limit = jest.fn().mockImplementation(() => Promise.resolve({ data: [] }))
+      const supabase = { from: () => build() } as unknown as SupabaseClient
+      return { supabase, eqCalls, orCalls }
+    }
+
+    it('agency + tenant_id가 있으면 is_open 또는 자신의 tenant로 제한한다', async () => {
+      const { supabase, orCalls } = createCatalogSpySupabase()
+      await buildWhitelist(supabase, { role: 'agency', tenantId: 'tenant-a' })
+      expect(orCalls).toContainEqual(['is_open.eq.true,tenant_id.eq.tenant-a'])
+    })
+
+    it('tenant_id가 없으면 공개 데이터셋으로만 제한한다', async () => {
+      const { supabase, eqCalls } = createCatalogSpySupabase()
+      await buildWhitelist(supabase, { role: 'viewer' })
+      expect(eqCalls).toContainEqual(['is_open', true])
+    })
+
+    it('center 역할은 스코핑 없이 전체 카탈로그를 조회한다', async () => {
+      const { supabase, eqCalls, orCalls } = createCatalogSpySupabase()
+      await buildWhitelist(supabase, { role: 'center', tenantId: 'tenant-a' })
+      expect(eqCalls).not.toContainEqual(['is_open', true])
+      expect(orCalls).toHaveLength(0)
+    })
+
+    it('admin 역할도 center와 동일하게 스코핑 없이 전체 카탈로그를 조회한다', async () => {
+      const { supabase, eqCalls, orCalls } = createCatalogSpySupabase()
+      await buildWhitelist(supabase, { role: 'admin' })
+      expect(eqCalls).not.toContainEqual(['is_open', true])
+      expect(orCalls).toHaveLength(0)
+    })
+
+    it('scope를 생략하면(내부 호출) 기존과 동일하게 스코핑하지 않는다', async () => {
+      const { supabase, eqCalls, orCalls } = createCatalogSpySupabase()
+      await buildWhitelist(supabase)
+      expect(eqCalls).not.toContainEqual(['is_open', true])
+      expect(orCalls).toHaveLength(0)
+    })
+  })
 })
 
 describe('generateSql with self-correction', () => {

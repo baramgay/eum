@@ -12,9 +12,20 @@ export interface GenerateSqlResult {
   explanation: string
 }
 
+/**
+ * 호출자의 데이터 접근 범위. center/admin이 아니면 공개(is_open) 데이터셋과
+ * 자신의 tenant_id 소속 데이터셋만 화이트리스트에 포함된다.
+ * 생략 시(내부/관리 컨텍스트) 전체 카탈로그를 대상으로 한다.
+ */
+export interface AccessScope {
+  role?: string
+  tenantId?: string
+}
+
 export interface GenerateSqlOptions {
   execute?: (sql: string) => Promise<{ data?: unknown; error?: { message: string } }>
   maxRetries?: number
+  scope?: AccessScope
 }
 
 const SQL_KEYWORDS = new Set([
@@ -59,12 +70,23 @@ function isValidIdentifier(name: string): boolean {
  * 카탈로그 메타데이터와 파생 테이블에서 화이트리스트를 구성한다.
  * catalog.table_name과 derived_* 테이블을 포함하며, 공통 컬럼을 자동 추가한다.
  */
-export async function buildWhitelist(supabase: SupabaseClient): Promise<Whitelist> {
-  const { data: catalogRows } = await supabase
+export async function buildWhitelist(supabase: SupabaseClient, scope?: AccessScope): Promise<Whitelist> {
+  const isPrivileged = scope ? (scope.role === 'center' || scope.role === 'admin') : true
+
+  let catalogQuery = supabase
     .from('catalog')
-    .select('table_name')
+    .select('table_name,is_open,tenant_id')
     .not('table_name', 'is', null)
-    .limit(10000)
+
+  // center/admin이 아니면 공개 데이터셋 + 자신의 tenant 데이터셋으로만 화이트리스트를 제한한다.
+  // (nl-to-sql은 service-role 연결로 실행되어 RLS가 적용되지 않으므로 여기서 명시적으로 스코핑한다)
+  if (scope && !isPrivileged) {
+    catalogQuery = scope.tenantId
+      ? catalogQuery.or(`is_open.eq.true,tenant_id.eq.${scope.tenantId}`)
+      : catalogQuery.eq('is_open', true)
+  }
+
+  const { data: catalogRows } = await catalogQuery.limit(10000)
 
   const catalogTables = Array.from(
     new Set(
@@ -499,7 +521,7 @@ export async function generateSql(
   question: string,
   options?: GenerateSqlOptions,
 ): Promise<GenerateSqlResult | null> {
-  const whitelist = await buildWhitelist(supabase)
+  const whitelist = await buildWhitelist(supabase, options?.scope)
   if (whitelist.tables.length === 0) return null
 
   const [catalogInfo, ontologyConcepts] = await Promise.all([

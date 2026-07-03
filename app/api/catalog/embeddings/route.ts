@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getEmbedding } from '@/lib/ai/embeddings'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export const runtime = 'nodejs'
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || user.user_metadata?.role !== 'center') {
+  if (!user || !isPrivilegedRole(user.user_metadata?.role)) {
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
   }
 

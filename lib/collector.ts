@@ -40,6 +40,33 @@ export function decryptAuthValue(encrypted: string): string {
   }
 }
 
+// connector_config(JSONB)에 담기는 postgres/sftp/api 커넥터 자격증명 필드.
+// auth_value와 달리 이 값들은 그동안 평문으로 저장·조회되었다 (보안 진단 결과 반영).
+const CONNECTOR_SECRET_KEYS = ['password', 'privateKey', 'authValue'] as const
+
+/** connector_config 저장 전, 자격증명 필드를 auth_value와 동일한 AES-256-CBC 방식으로 암호화한다. */
+export function encryptConnectorConfig<T extends Record<string, unknown> | null | undefined>(config: T): T {
+  if (!config || typeof config !== 'object') return config
+  const result: Record<string, unknown> = { ...config }
+  for (const key of CONNECTOR_SECRET_KEYS) {
+    const value = result[key]
+    if (typeof value === 'string' && value.length > 0) {
+      result[key] = encryptAuthValue(value)
+    }
+  }
+  return result as T
+}
+
+/** connector_config를 클라이언트로 반환하기 전, 자격증명 필드를 제거한다 (auth_value와 동일하게 응답에서 제외). */
+export function redactConnectorConfig<T extends Record<string, unknown> | null | undefined>(config: T): T {
+  if (!config || typeof config !== 'object') return config
+  const result: Record<string, unknown> = { ...config }
+  for (const key of CONNECTOR_SECRET_KEYS) {
+    if (key in result) delete result[key]
+  }
+  return result as T
+}
+
 export type AuthType      = 'none' | 'api_key' | 'bearer'
 export type RespFormat    = 'json' | 'csv' | 'xml'
 export type ScheduleType  = 'manual' | 'daily' | 'weekly' | 'monthly'

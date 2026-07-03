@@ -709,14 +709,15 @@ grep -rnE "bg-(green|red|blue|amber|yellow|purple|orange|indigo|emerald|cyan)-(5
   <div class="note">
     <b>3단계(2026-06-14~15)</b> 탭 고도화 1차 마무리. 데이터 포털·등록·개방 API 중심의 UX 개선과 분석/지도/온톨로지/대시보드/매뉴얼/보안 강화 완료.<br>
     <b>4단계(2026-06-16)</b> AI·온톨로지·수집·안정성 4개 영역을 에이전트 스웜으로 병렬 고도화. 통합 검증(302 tests·lint·build) 및 API 점검 완료.<br>
-    <b>5단계(2026-06-16)</b> 실데이터·실LLM·CI/CD·E2E·운영 자동화(가공/품질/온톨로지)를 에이전트 스웜으로 병렬 구축. 통합 검증(370 tests·lint·build) 및 API 점검 완료. 배포 시 Supabase 마이그레이션 023~026 적용 필요.
+    <b>5단계(2026-06-16)</b> 실데이터·실LLM·CI/CD·E2E·운영 자동화(가공/품질/온톨로지)를 에이전트 스웜으로 병렬 구축. 통합 검증(370 tests·lint·build) 및 API 점검 완료. 배포 시 Supabase 마이그레이션 023~026 적용 필요.<br>
+    <b>7단계(2026-07-03)</b> 전체 API 라우트(108개)·RLS/RPC(마이그레이션 001~043 전수)·코드 품질 보안 정밀 진단 수행 및 Critical/High 등급 즉시 수정(<code>connector_config</code> 자격증명 암호화, 위험 RPC EXECUTE 권한 회수, 테이블 6종 RLS 신규 적용, nl-to-sql 테넌트 스코핑, admin 역할 인가 버그 33곳 수정 등). 통합 검증(54 suites·613 tests·lint·tsc·build) 통과. 상세 내역은 <code>kimi.html</code> "8차 고도화 — 보안 정밀 진단 및 긴급 수정" 절 참조. 배포 시 <code>044_security_hardening.sql</code> 적용 필수.
   </div>
 </div></section>
 
 </main>
 <footer class="foot"><div class="wrap">
   <b>이음(EUM) 플랫폼 — 제작 기록</b> · 데이터를 잇고, 가치를 연다 · 경남빅데이터센터<br>
-  <span style="opacity:.6">1단계(2026-06-05): FastAPI · DuckDB · Vanilla JS &nbsp;|&nbsp; 2단계(2026-06-10): Next.js 14 · TypeScript · Supabase &nbsp;|&nbsp; 3단계(2026-06-14~15): 탭 고도화 · 분석·카카오맵 지도·온톨로지·대시보드·API 인증 &nbsp;|&nbsp; 4단계(2026-06-16): 에이전트 스웜 병렬 고도화 · AI·온톨로지·데이터·안정성 &nbsp;|&nbsp; 5단계(2026-06-16): 실데이터·실LLM·CI/CD·E2E·운영 자동화 &nbsp;|&nbsp; 6단계(2026-06-16): 배포·실연동·모니터링·UX 폴리싱</span>
+  <span style="opacity:.6">1단계(2026-06-05): FastAPI · DuckDB · Vanilla JS &nbsp;|&nbsp; 2단계(2026-06-10): Next.js 14 · TypeScript · Supabase &nbsp;|&nbsp; 3단계(2026-06-14~15): 탭 고도화 · 분석·카카오맵 지도·온톨로지·대시보드·API 인증 &nbsp;|&nbsp; 4단계(2026-06-16): 에이전트 스웜 병렬 고도화 · AI·온톨로지·데이터·안정성 &nbsp;|&nbsp; 5단계(2026-06-16): 실데이터·실LLM·CI/CD·E2E·운영 자동화 &nbsp;|&nbsp; 6단계(2026-06-16): 배포·실연동·모니터링·UX 폴리싱 &nbsp;|&nbsp; 7단계(2026-07-03): API·RLS·RPC 보안 정밀 진단 및 긴급 수정</span>
 </div></footer>
 </body>
 </html>

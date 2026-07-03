@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET(req: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
-  if (user.user_metadata?.role !== 'center')
+  if (!isPrivilegedRole(user.user_metadata?.role))
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const { searchParams } = new URL(req.url)

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function DELETE(
   _req: NextRequest,
@@ -14,7 +15,7 @@ export async function DELETE(
   const role     = user.user_metadata?.role as string | undefined
 
   const q = supabase.from('anonymous_data_cases').delete().eq('case_id', id)
-  const { error } = role === 'center' ? await q : await q.eq('tenant_id', tenantId ?? '')
+  const { error } = isPrivilegedRole(role) ? await q : await q.eq('tenant_id', tenantId ?? '')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

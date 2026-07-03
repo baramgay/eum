@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { jsonError, jsonOk } from '@/lib/api'
 import { chatCompletion } from '@/lib/ai/provider'
+import { checkDatasetAccess } from '@/lib/api/auth'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -36,6 +37,9 @@ export async function POST(_req: Request, { params }: Params) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return jsonError('Unauthorized', 401)
+
+  const access = await checkDatasetAccess(supabase, user, id)
+  if (!access.ok) return jsonError(access.error, access.status)
 
   const { data: catalog, error: catErr } = await supabase
     .from('catalog')

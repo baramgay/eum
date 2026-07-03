@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { newCollectId, newJobId, encryptAuthValue } from '@/lib/collector'
+import { newCollectId, newJobId, encryptAuthValue, encryptConnectorConfig, redactConnectorConfig } from '@/lib/collector'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 const SOURCE_SELECT = 'source_id,tenant_id,title,description,url,method,auth_type,auth_key,query_params,request_body,resp_format,json_path,theme,keywords,license,pagination_type,pagination_page_param,pagination_size_param,pagination_size,pagination_total_path,connector_config,created_at,updated_at'
 
@@ -17,7 +18,7 @@ export async function GET() {
     .select(SOURCE_SELECT)
     .order('created_at', { ascending: false })
 
-  if (role !== 'center') {
+  if (!isPrivilegedRole(role)) {
     query = query.eq('tenant_id', userTenant)
   }
 
@@ -32,7 +33,11 @@ export async function GET() {
     .in('source_id', sourceIds)
 
   const jobMap = new Map((jobs ?? []).map((j: { source_id: string }) => [j.source_id, j]))
-  return NextResponse.json(sources.map((s: { source_id: string }) => ({ ...s, job: jobMap.get(s.source_id) ?? null })))
+  return NextResponse.json(sources.map((s: { source_id: string; connector_config: Record<string, unknown> | null }) => ({
+    ...s,
+    connector_config: redactConnectorConfig(s.connector_config),
+    job: jobMap.get(s.source_id) ?? null,
+  })))
 }
 
 export async function POST(req: Request) {
@@ -86,7 +91,7 @@ export async function POST(req: Request) {
     pagination_size_param: (body.pagination_size_param as string) ?? 'numOfRows',
     pagination_size:       body.pagination_size ? Number(body.pagination_size) : 1000,
     pagination_total_path: (body.pagination_total_path as string) ?? '$.totalCount',
-    connector_config:      body.connector_config ?? null,
+    connector_config:      encryptConnectorConfig(body.connector_config as Record<string, unknown> | null ?? null),
   })
   if (srcErr) return NextResponse.json({ error: srcErr.message }, { status: 500 })
 

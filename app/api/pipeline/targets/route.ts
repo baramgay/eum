@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
@@ -8,7 +9,7 @@ export async function GET(req: NextRequest) {
 
   const role = user.user_metadata?.role as string | undefined
   let tenantId: string
-  if (role === 'center') {
+  if (isPrivilegedRole(role)) {
     tenantId = req.nextUrl.searchParams.get('tenant_id') ?? (user.user_metadata?.tenant_id as string)
   } else {
     tenantId = user.user_metadata?.tenant_id as string

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { logApiKeyRevoked } from '@/lib/audit'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function PATCH(
   req: Request,
@@ -25,7 +26,7 @@ export async function PATCH(
     .maybeSingle()
 
   if (!existing) return NextResponse.json({ error: '키를 찾을 수 없습니다' }, { status: 404 })
-  if (role !== 'center' && existing.tenant_id !== tenantId) {
+  if (!isPrivilegedRole(role) && existing.tenant_id !== tenantId) {
     return NextResponse.json({ error: '권한이 없습니다' }, { status: 403 })
   }
 
@@ -82,7 +83,7 @@ export async function DELETE(
     .maybeSingle()
 
   if (!existing) return NextResponse.json({ error: '키를 찾을 수 없습니다' }, { status: 404 })
-  if (role !== 'center' && existing.tenant_id !== tenantId) {
+  if (!isPrivilegedRole(role) && existing.tenant_id !== tenantId) {
     return NextResponse.json({ error: '권한이 없습니다' }, { status: 403 })
   }
 

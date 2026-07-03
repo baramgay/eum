@@ -3,6 +3,7 @@ export const runtime = 'nodejs'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 const VALID_EVENTS = new Set(['dataset.created', 'dataset.updated'])
 
@@ -28,7 +29,7 @@ export async function GET() {
     .select('webhook_id, tenant_id, url, events, is_active, created_at')
     .order('created_at', { ascending: false })
 
-  if (role !== 'center') {
+  if (!isPrivilegedRole(role)) {
     query = query.eq('tenant_id', tenantId)
   }
 
@@ -71,7 +72,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'events는 하나 이상 필요합니다' }, { status: 400 })
   }
 
-  const targetTenantId = role === 'center' && body.tenant_id
+  const targetTenantId = isPrivilegedRole(role) && body.tenant_id
     ? body.tenant_id
     : tenantId
 

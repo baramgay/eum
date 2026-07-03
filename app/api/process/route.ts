@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { validateRules } from '@/lib/processor'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 const VALID_SOURCE_KINDS = ['upload', 'catalog', 'gold']
 
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
 
   let query = supabase.from('processing_pipelines').select('*').order('created_at', { ascending: false })
 
-  if (role !== 'center') {
+  if (!isPrivilegedRole(role)) {
     const tenantId = searchParams.get('tenant_id') ?? userTenant
     if (!tenantId) return NextResponse.json({ error: 'tenant_id가 필요합니다' }, { status: 400 })
     query = query.eq('tenant_id', tenantId)

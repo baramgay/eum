@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { computeIndicators } from '@/lib/evaluation'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 let _cache: { data: unknown; ts: number } | null = null
 const CACHE_TTL = 5 * 60 * 1000
@@ -13,7 +14,7 @@ export async function GET(req: NextRequest) {
   const role = user.user_metadata?.role as string | undefined
   let tenantId: string | undefined
 
-  if (role === 'center') {
+  if (isPrivilegedRole(role)) {
     const param = req.nextUrl.searchParams.get('tenant_id')
     tenantId = param ?? undefined
   } else {

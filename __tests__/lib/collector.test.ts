@@ -38,6 +38,34 @@ describe('collector 유틸리티', () => {
     })
   })
 
+  describe('connector_config 자격증명 암호화/마스킹', () => {
+    it('password/privateKey/authValue를 암호화하고 나머지 필드는 그대로 둔다', async () => {
+      const { encryptConnectorConfig, decryptAuthValue } = await loadCollector()
+      const encrypted = encryptConnectorConfig({
+        type: 'postgres', host: 'db.example.com', port: 5432, password: 'secret-pw',
+      })
+      expect(encrypted!.host).toBe('db.example.com')
+      expect(encrypted!.password).not.toBe('secret-pw')
+      expect(decryptAuthValue(encrypted!.password as string)).toBe('secret-pw')
+    })
+
+    it('null/undefined는 그대로 반환한다', async () => {
+      const { encryptConnectorConfig, redactConnectorConfig } = await loadCollector()
+      expect(encryptConnectorConfig(null)).toBeNull()
+      expect(redactConnectorConfig(undefined)).toBeUndefined()
+    })
+
+    it('redactConnectorConfig는 자격증명 필드를 완전히 제거한다', async () => {
+      const { redactConnectorConfig } = await loadCollector()
+      const redacted = redactConnectorConfig({
+        type: 'sftp', host: 'sftp.example.com', password: 'pw', privateKey: 'pk',
+      })
+      expect(redacted).toEqual({ type: 'sftp', host: 'sftp.example.com' })
+      expect(redacted).not.toHaveProperty('password')
+      expect(redacted).not.toHaveProperty('privateKey')
+    })
+  })
+
   describe('extractByJsonPath', () => {
     it('배열 루트를 반환한다', async () => {
       const { extractByJsonPath } = await loadCollector()

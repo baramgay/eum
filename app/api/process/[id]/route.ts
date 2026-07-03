@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET(
   _req: Request,
@@ -18,7 +19,7 @@ export async function GET(
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!pipeline) return NextResponse.json({ error: '파이프라인을 찾을 수 없습니다' }, { status: 404 })
 
-  if (role !== 'center' && pipeline.tenant_id !== userTenant) {
+  if (!isPrivilegedRole(role) && pipeline.tenant_id !== userTenant) {
     return NextResponse.json({ error: '접근 권한이 없습니다' }, { status: 403 })
   }
 
@@ -47,7 +48,7 @@ export async function PATCH(
   const { data: existing } = await supabase
     .from('processing_pipelines').select('tenant_id').eq('id', id).maybeSingle()
   if (!existing) return NextResponse.json({ error: '파이프라인을 찾을 수 없습니다' }, { status: 404 })
-  if (role !== 'center' && existing.tenant_id !== userTenant) {
+  if (!isPrivilegedRole(role) && existing.tenant_id !== userTenant) {
     return NextResponse.json({ error: '접근 권한이 없습니다' }, { status: 403 })
   }
 
@@ -78,7 +79,7 @@ export async function DELETE(
   const { data: existing } = await supabase
     .from('processing_pipelines').select('tenant_id').eq('id', id).maybeSingle()
   if (!existing) return NextResponse.json({ error: '파이프라인을 찾을 수 없습니다' }, { status: 404 })
-  if (role !== 'center' && existing.tenant_id !== userTenant) {
+  if (!isPrivilegedRole(role) && existing.tenant_id !== userTenant) {
     return NextResponse.json({ error: '접근 권한이 없습니다' }, { status: 403 })
   }
 

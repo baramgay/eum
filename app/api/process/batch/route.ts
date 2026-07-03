@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { env } from '@/lib/env'
 
 export async function POST(req: Request) {
   const supabase = await createClient()
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
 
   const results = await Promise.allSettled(
     ids.map(id =>
-      fetch(`${process.env.NEXT_PUBLIC_BASE_URL ?? 'http://localhost:3000'}/api/process/${id}/run`, {
+      fetch(`${env.NEXT_PUBLIC_APP_URL}/api/process/${id}/run`, {
         method: 'POST',
         headers: { cookie: req.headers.get('cookie') ?? '' },
       }).then(async r => {

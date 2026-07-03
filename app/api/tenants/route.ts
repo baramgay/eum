@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { logAction } from '@/lib/audit'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +15,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || user.user_metadata?.role !== 'center')
+  if (!user || !isPrivilegedRole(user.user_metadata?.role))
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const body: { tenant_id?: string; name?: string; gov_type?: string; sgg_cd?: string } = await req.json()

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { summarizeAccessLogs } from '@/lib/telemetry'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 const ONE_HOUR_MS = 60 * 60 * 1000
 
@@ -8,7 +9,7 @@ export async function GET() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
-  if (user.user_metadata?.role !== 'center') {
+  if (!isPrivilegedRole(user.user_metadata?.role)) {
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
   }
 

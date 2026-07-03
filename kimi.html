@@ -1861,6 +1861,226 @@ npm run lint</code></pre>
     작업 후 <code>status.html</code>과 <code>kimi.html</code>의 PHASE/검증 결과를 갱신한다.
   </div>
 </section>
+
+<section id="phase-8-security">
+  <h2>8차 고도화 — 보안 정밀 진단 및 긴급 수정 (2026-07-03)</h2>
+  <p>
+    Phase 10 로드맵(보안·성능·관측성 기반)에서 예고한 항목 중 <b>실제 데이터 유출로 이어질 수 있는 Critical/High 등급</b>을
+    선별해 이번 세션에서 즉시 수정했다. 진단은 API 라우트 인가(108개 route.ts 전수), Supabase RLS/마이그레이션(001~043 전수),
+    코드 품질(중복·타입 안전성) 세 갈래로 병행 수행했으며, 아래는 그 결과와 실제 반영된 수정 내역이다.
+  </p>
+
+  <h3>진단 방법</h3>
+  <div class="evid">
+    app/api/**/route.ts 108개 전수 검토(인증·역할·테넌트 스코핑 여부) · supabase/migrations/001~043.sql 전수 검토(RLS 활성화·정책·RPC 권한) ·
+    lib/ 전역 grep(하드코딩 시크릿·<code>any</code>·console.error) · 수정한 SQL 마이그레이션은 로컬 PostgreSQL 16에 Supabase 역할(anon/authenticated/service_role)과
+    <code>auth.jwt()/auth.uid()/auth.role()</code> 스텁을 재현해 044까지 전체 마이그레이션을 실제 적용하고, <code>SET ROLE</code> + JWT claim 시뮬레이션으로
+    테넌트 격리·컬럼 마스킹·RPC 권한 회수가 의도대로 동작하는지 행 단위로 검증했다.
+  </div>
+
+  <h3>Critical — 즉시 수정</h3>
+
+  <div class="finding p0">
+    <div class="title"><span class="badge p0">P0</span> <code>connector_config</code>(DB/SFTP 자격증명)가 평문으로 저장·조회됨</div>
+    <p>
+      <b>문제:</b> <code>collection_sources.connector_config</code>에 담기는 Postgres/SFTP 커넥터의 <code>password</code>·<code>privateKey</code>가
+      <code>auth_value</code>(기존 AES-256-CBC 암호화 대상)와 달리 평문으로 저장되고, <code>GET /api/collect</code>·<code>GET /api/collect/[id]</code>
+      응답에 그대로 포함되어 인증된 어느 사용자에게나(center는 전체, agency는 자기 tenant) 반환되고 있었다.
+    </p>
+    <p>
+      <b>수정:</b> <code>lib/collector.ts</code>에 <code>encryptConnectorConfig()</code>/<code>redactConnectorConfig()</code> 추가(기존 <code>encryptAuthValue</code> 재사용).
+      저장 시 <code>password</code>/<code>privateKey</code>/<code>authValue</code>를 암호화하고, 조회 응답에서는 해당 필드를 완전히 제거한다.
+      <code>app/api/collect/route.ts</code>, <code>app/api/collect/[id]/route.ts</code> 적용.
+    </p>
+  </div>
+
+  <div class="finding p0">
+    <div class="title"><span class="badge p0">P0</span> 위험 RPC 함수에 <code>EXECUTE</code> 권한 회수(REVOKE)가 전혀 없었음</div>
+    <p>
+      <b>문제:</b> Postgres는 함수 생성 시 기본적으로 <code>PUBLIC</code>(anon·authenticated 포함)에 <code>EXECUTE</code>를 허용한다.
+      43개 마이그레이션 전체에서 이를 회수하는 구문이 단 한 번도 없어, 브라우저에 노출된 anon 키만으로 누구나
+      <code>POST /rest/v1/rpc/create_derived_table</code>를 호출해 <b>임의 테이블명을 DROP 후 재생성</b>할 수 있었고(앱 레이어의
+      <code>isSafeTableName</code> 검증은 우회 가능), <code>increment_and_check_quota(p_user_id, ...)</code>는 호출자와 무관하게
+      임의의 <code>p_user_id</code>로 타인의 LLM 쿼터를 조작할 수 있었다.
+    </p>
+    <p>
+      <b>수정:</b> 신규 마이그레이션 <code>044_security_hardening.sql</code>에서 <code>create_derived_table</code>·
+      <code>increment_and_check_quota</code>·<code>run_select_sql</code>·<code>run_select_sql_safe</code>는 <code>service_role</code> 전용으로,
+      <code>agg_youth_pop</code>/<code>agg_business</code>/<code>agg_facility</code>/<code>score_action_data</code>/<code>get_table_columns</code>/
+      <code>count_duplicate_rows</code>/<code>count_emp_lt_biz</code>/<code>count_lon_out_of_range</code>/<code>count_lat_out_of_range</code>/
+      <code>match_catalog</code>는 <code>authenticated</code>·<code>service_role</code>로 제한했다(anon 직접 호출 전면 차단).
+      로컬 재현 환경에서 <code>has_function_privilege()</code>로 회수·재부여가 의도대로 반영됐음을 확인했다.
+    </p>
+  </div>
+
+  <div class="finding p0">
+    <div class="title"><span class="badge p0">P0</span> 테넌트 소속 테이블 4종이 생성 이후 한 번도 RLS 적용되지 않음</div>
+    <p>
+      <b>문제:</b> <code>anonymous_data_cases</code>·<code>analysis_records</code>·<code>evaluation_targets</code>(015),
+      <code>qualitative_inputs</code>(017)는 모두 <code>tenant_id</code>를 가진 평가편람 실적/목표 테이블이지만 RLS가 전혀 걸려 있지 않아,
+      Supabase 기본 테이블 권한(anon·authenticated에 SELECT/INSERT/UPDATE/DELETE 부여)에 의해 사실상 전체 공개·전체 쓰기 가능 상태였다.
+      CLAUDE.md가 명시한 "public 스키마 모든 테이블 RLS ON" 원칙 위반이기도 하다.
+    </p>
+    <p>
+      <b>수정:</b> <code>044_security_hardening.sql</code>에서 4개 테이블 모두에 RLS를 켜고, 기존 컨벤션(<code>auth.jwt() -&gt; 'user_metadata'</code>)과
+      동일한 패턴의 center/admin 전체 접근 + 자기 tenant_id 접근 정책을 적용했다. <code>SET ROLE authenticated</code> + JWT claim 시뮬레이션으로
+      tenant-a/tenant-b 교차 조회가 실제로 차단되고 center/admin은 전체 조회됨을 확인했다.
+    </p>
+  </div>
+
+  <div class="finding p1">
+    <div class="title"><span class="badge p1">P1</span> <code>submission_uploads</code>/<code>quality_results</code>/<code>usage_log</code>도 RLS 누락</div>
+    <p>
+      <b>문제:</b> 001_initial.sql에서 생성된 이후 RLS가 없었다. 특히 <code>submission_uploads.preview</code>는 센터 검토 전 원본 CSV 미리보기
+      (최대 20행)를 담고 있어, tenant_id 컬럼이 없음에도 <code>table_name</code>으로 조회하면 <b>검토 전 타 기관 원본 데이터가 그대로 노출</b>될 수 있었다.
+    </p>
+    <p>
+      <b>수정:</b> 3개 테이블 모두 RLS 적용. <code>submission_uploads</code>는 <code>submissions</code> 테이블과 <code>table_name</code>으로 조인해
+      제출 소유 tenant인지 확인하는 정책을, <code>quality_results</code>/<code>usage_log</code>는 <code>catalog</code>와 조인해
+      공개(is_open) 또는 자기 tenant 데이터셋만 노출하는 정책을 추가했다. INSERT는 서버 생성 table_name/dataset_id 특성상 인증된 사용자에게
+      계속 허용해 기존 업로드·조회 로그 기능이 깨지지 않도록 했다.
+    </p>
+  </div>
+
+  <div class="finding p1">
+    <div class="title"><span class="badge p1">P1</span> <code>nl-to-sql</code>이 service-role 연결로 실행되어 화이트리스트가 테넌트를 구분하지 않음</div>
+    <p>
+      <b>문제:</b> <code>/api/nl-to-sql</code>, <code>/api/ai/chat</code>(<code>run_sql</code> 도구)는 <code>createServiceClient()</code>(RLS 완전 우회)로
+      <code>run_select_sql_safe</code>를 실행한다. 유일한 방어선인 <code>buildWhitelist()</code>가 <code>catalog.table_name</code> 전체(비공개 데이터셋 포함,
+      타 기관 소유 포함)를 대상으로 구성되어, agency·viewer 역할도 자연어 질문이나 SQL 직접 수정을 통해 <b>비공개 상태인 타 기관 데이터셋을 조회</b>할 수 있었다.
+    </p>
+    <p>
+      <b>수정:</b> <code>lib/ai/nl-to-sql.ts</code>의 <code>buildWhitelist()</code>·<code>generateSql()</code>에 <code>AccessScope</code>(role/tenantId) 파라미터를 추가했다.
+      center/admin이 아니면 카탈로그 조회 단계에서 <code>is_open = true OR tenant_id = 자신</code>으로 서버 사이드 필터링한 뒤 화이트리스트를 구성하도록
+      <code>app/api/nl-to-sql/route.ts</code>·<code>app/api/ai/chat/route.ts</code> 양쪽 호출부를 수정했다. 회귀 테스트로 agency/viewer/center/admin
+      4개 역할 조합의 쿼리 스코핑을 검증했다(<code>__tests__/lib/ai/nl-to-sql-advanced.test.ts</code>).
+    </p>
+  </div>
+
+  <div class="finding p1">
+    <div class="title"><span class="badge p1">P1</span> <code>catalog/[id]/stats</code>·<code>suggest-meta</code> — 인증만 확인하고 tenant/is_open 검증 없이 원본 데이터 반환</div>
+    <p>
+      <b>문제:</b> <code>catalog/[id]/stats</code>는 인증 확인조차 없었고, 두 라우트 모두 <code>catalog</code>가 <code>USING(true)</code>로 전체 공개 조회이기 때문에
+      비공개(is_open=false) 데이터셋의 실제 테이블(<code>gold_*</code> 최대 50,000행, <code>submission_uploads.preview</code>)을 아무 인증 사용자나
+      (stats) 혹은 로그인 사용자 누구나(suggest-meta) 그대로 읽을 수 있었다.
+    </p>
+    <p>
+      <b>수정:</b> <code>lib/api/auth.ts</code>에 <code>checkDatasetAccess()</code> 공통 헬퍼를 추가해(is_open 또는 tenant 일치 또는 center/admin) 두 라우트와
+      <code>catalog/[id]/route.ts</code>의 PATCH(수정 권한)에 적용했다. PATCH는 그동안 <code>catalog</code>에 UPDATE RLS 정책이 아예 없어 "정책 부재로 인한
+      묵시적 거부"에만 의존하던 상태였는데, 앱 레이어 검증과 함께 <code>044</code>에서 명시적 UPDATE 정책도 추가해 이중으로 방어한다.
+    </p>
+  </div>
+
+  <div class="finding p1">
+    <div class="title"><span class="badge p1">P1</span> <code>lineage/graph</code> — 인증 없이 service-role로 전 테넌트 계보 메타데이터 반환</div>
+    <p>
+      <b>문제:</b> 인증 확인이 전혀 없었고(미들웨어가 세션은 요구하지만 라우트 자체는 무방비), <code>createServiceClient()</code>로
+      <code>collection_sources</code>/<code>processing_pipelines</code>를 테넌트 구분 없이 조회해 로그인한 어떤 사용자에게도 타 기관의
+      수집 소스명·파이프라인명이 노출되고 있었다.
+    </p>
+    <p><b>수정:</b> 인증 확인을 추가하고 service-role 대신 RLS 바인딩 클라이언트로 전환해 <code>010</code>·<code>011</code>의 기존 tenant 정책이 자동 적용되도록 했다.</p>
+  </div>
+
+  <div class="finding p1">
+    <div class="title"><span class="badge p1">P1</span> <code>quality/checklist</code> — 존재하지 않는 환경변수로 인증 우회 + 인증 검사 자체 부재</div>
+    <p>
+      <b>문제:</b> <code>process.env.SUPABASE_SERVICE_KEY</code>(실제로는 <code>SUPABASE_SERVICE_ROLE_KEY</code>만 존재)를 참조해 항상 anon 키로
+      대체 실행되었고, <code>auth.getUser()</code> 호출 자체가 없었다. <code>quality_checklist_state</code> RLS도 <code>USING(true)</code>로
+      전체 개방이어서, 인증된 어떤 사용자든 임의 데이터셋의 체크리스트 상태를 덮어쓸 수 있었다.
+    </p>
+    <p><b>수정:</b> <code>lib/supabase/server.ts</code>의 표준 클라이언트로 교체하고 인증 확인 + <code>checkDatasetAccess()</code>를 GET/POST 양쪽에 적용했다.</p>
+  </div>
+
+  <div class="finding p1">
+    <div class="title"><span class="badge p1">P1</span> Vercel Cron 인증이 <code>CRON_SECRET</code> 미설정 시 "Bearer undefined"로 우회 가능</div>
+    <p>
+      <b>문제:</b> <code>app/api/cron/{alerts,collect,ontology,quality}/route.ts</code> 4곳이
+      <code>authHeader !== `Bearer ${process.env.CRON_SECRET}`</code> 형태로 비교했다. <code>CRON_SECRET</code>이 배포 환경에서
+      누락되면 문자열이 <code>"Bearer undefined"</code>로 보간되어, <code>Authorization: Bearer undefined</code> 헤더를 보내는 공격자가
+      service-role 권한의 크론 작업(수집·품질진단·온톨로지 재빌드)을 인증 없이 실행할 수 있었다.
+    </p>
+    <p><b>수정:</b> 4개 라우트 모두 <code>secret</code> 값과 <code>CRON_SECRET</code> 자체의 존재(truthy) 여부를 함께 검사하도록 수정해 미설정 시 항상 401을 반환하게 했다.</p>
+  </div>
+
+  <h3>Medium — 함께 수정</h3>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> <code>admin</code> 역할이 배정 가능한데도 15개 이상 라우트가 <code>center</code>만 허용</div>
+    <p>
+      <b>문제:</b> <code>lib/admin/users.ts</code>의 <code>userRoleSchema</code>에 <code>admin</code>이 실제 배정 가능한 역할로 정의되어 있고
+      <code>app/api/admin/users/[id]/role/route.ts</code>에서 실제로 부여할 수 있는데, <code>app/api/admin/api-keys/*</code>·
+      <code>app/api/ontology/{nodes,edges}*</code> 등 5개 파일만 <code>role !== 'center' &amp;&amp; role !== 'admin'</code>으로 올바르게 검사하고
+      나머지 33개 파일(제출 승인, 감사로그, 평가 비교, 카탈로그 임베딩, 파이프라인 실행 등)은 <code>role !== 'center'</code>만 검사해 admin 계정을
+      403으로 차단하는 복사-붙여넣기 드리프트가 있었다.
+    </p>
+    <p>
+      <b>수정:</b> <code>lib/api/auth.ts</code>에 <code>isPrivilegedRole(role)</code> 공통 헬퍼를 추가하고, 33개 라우트 전체를 이 헬퍼로 교체했다.
+      단위 테스트(<code>__tests__/lib/api/auth.test.ts</code>)로 center/admin 모두 특권 역할로 판정되고 agency/viewer/public/미할당 값은
+      그렇지 않음을 고정했다.
+    </p>
+  </div>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> <code>tenants.status/reject_reason/notes</code>가 <code>tenants_public_read USING(true)</code>를 그대로 상속</div>
+    <p>
+      <b>문제:</b> 020·021에서 추가된 관리용 컬럼(반려 사유, 내부 비고)이 001의 전체 공개 SELECT 정책을 그대로 물려받아, 브라우저에 노출된
+      anon 키만으로도 <code>GET /rest/v1/tenants?select=*</code> 호출 시 모든 기관의 반려 사유·비고가 조회 가능했다.
+    </p>
+    <p>
+      <b>수정(부분):</b> <code>044</code>에서 컬럼 단위 권한으로 anon에는 안전한 컬럼(tenant_id/name/gov_type/sgg_cd/onboarded)만,
+      authenticated에는 status/reject_reason/notes까지 부여하도록 재구성했다. 익명 접근은 완전히 차단했다(로컬 검증: <code>SET ROLE anon</code>에서
+      <code>permission denied</code> 확인). <b>단, 인증된 사용자 간 교차 기관 노출(예: B기관이 A기관의 반려 사유를 보는 것)은 RLS의
+      행 단위 제약만으로는 컬럼별로 분리할 수 없어 이번 세션에서 완전히 막지 못했다</b> — 아래 "후속 조치 필요" 참고.
+    </p>
+  </div>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> <code>gold_youth_population</code>/<code>gold_business</code>/<code>gold_public_facility</code> RLS 누락</div>
+    <p><b>문제:</b> 같은 gold 계열인 <code>gold_settlement_index</code>(006)만 RLS + 공개 읽기 정책이 있고 나머지 3개는 없었다.</p>
+    <p><b>수정:</b> 동일한 <code>FOR SELECT USING (true)</code> 공개 읽기 정책으로 통일했다(공공 통계 데이터라 공개 자체는 의도된 동작).</p>
+  </div>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> 내부 API 호출 URL이 존재하지 않는 환경변수를 참조</div>
+    <p><b>문제:</b> <code>app/api/process/batch/route.ts</code>가 <code>NEXT_PUBLIC_BASE_URL</code>(어디에도 정의되지 않음)을 참조해 항상
+      하드코딩된 <code>http://localhost:3000</code>(개발 포트 3001과도 다름)으로 폴백, 배포 환경에서 일괄 실행 기능의 내부 fan-out 호출이 실패했다.</p>
+    <p><b>수정:</b> 이미 스키마에 정의된 <code>env.NEXT_PUBLIC_APP_URL</code>을 사용하도록 수정했다.</p>
+  </div>
+
+  <h3>검증</h3>
+  <div class="evid">
+    npx tsc --noEmit ✅ (0 errors)<br>
+    npm run lint ✅ (0 errors, 0 warnings)<br>
+    npm test -- --silent ✅ (54 suites, 613 tests — 신규 회귀 테스트 10건 포함: <code>lib/api/auth.ts</code> 역할 판정, connector_config 암호화/마스킹, nl-to-sql 테넌트 스코핑)<br>
+    rm -rf .next &amp;&amp; npm run build ✅ (전체 라우트 컴파일 성공)<br>
+    <code>044_security_hardening.sql</code>: 로컬 PostgreSQL 16 + Supabase 역할/JWT 스텁 재현 환경에서 001~044 전체 마이그레이션 무오류 적용,
+    <code>SET ROLE</code> + JWT claim 시뮬레이션으로 테넌트 격리·컬럼 마스킹·RPC 권한 매트릭스(anon/authenticated/service_role × 13개 함수) 전수 확인
+  </div>
+
+  <h3>후속 조치 필요 (이번 세션에서 미적용)</h3>
+  <ul>
+    <li><b><code>tenants</code> 컬럼 재설계</b>: reject_reason/notes를 별도 테이블(예: <code>tenant_admin_meta</code>) 또는 뷰로 분리해
+      center/본인 기관 외에는 행 단위로도 완전히 가리도록 재설계. 현재는 anon만 차단된 상태.</li>
+    <li><b>기존 RLS 정책에 admin 역할 추가</b>: 010·011 등 기존 도메인 테이블 정책은 여전히 <code>role = 'center'</code>만 검사한다.
+      앱 레이어는 이번에 <code>isPrivilegedRole</code>로 통일했으나, RLS 정책 자체는 검토 범위가 넓어 이번 세션에 포함하지 않았다.</li>
+    <li><b><code>connector_config</code> 복호화 연동</b>: 지금은 저장 시 암호화만 하고 실제 수집 실행에서 사용하는 코드가 없다(Phase 9 로드맵 항목).
+      연동 시 <code>decryptAuthValue()</code>를 재사용해 커넥터 호출 직전에만 복호화해야 한다.</li>
+    <li><b>CSP <code>unsafe-inline</code>/<code>unsafe-eval</code> 제거</b>: Phase 10 로드맵에 이미 명시된 nonce 기반 CSP 전환.</li>
+    <li><b>RPC 함수 내부 이중 방어</b>: 이번 수정은 GRANT/REVOKE(호출 권한 자체 차단) 중심이다. <code>increment_and_check_quota</code> 등에
+      <code>auth.role() &lt;&gt; 'service_role'</code> 가드를 함수 본문에도 추가하면 향후 실수로 권한이 다시 넓어져도 방어선이 남는다.</li>
+    <li><b>console.error → Sentry/logger 통일</b>: API 라우트 16곳의 <code>catch</code> 블록이 <code>console.error</code>만 호출해
+      운영 환경 장애가 모니터링에 잡히지 않는다. <code>lib/logger.ts</code>·Sentry로 통일 필요.</li>
+    <li><b><code>lib/api-response.ts</code> 전면 적용 또는 제거</b>: 108개 라우트 중 1개만 사용 중인 죽은 표준화 시도.</li>
+    <li><b>Supabase 타입 생성</b>: <code>supabase gen types typescript</code> 미도입으로 <code>lib/nlquery.ts</code>·<code>lib/evaluation.ts</code>의
+      <code>as any</code> 캐스팅이 컬럼명 오타를 컴파일 타임에 잡지 못한다.</li>
+  </ul>
+
+  <div class="note">
+    <b>배포 시 필수:</b> <code>supabase/migrations/044_security_hardening.sql</code>을 실제 Supabase 프로젝트에 적용해야 이번 수정이 실효를 갖는다.
+    RPC 권한 회수(6절)는 기존에 service_role 경로로만 호출되던 함수를 대상으로 검증했으나, 배포 후 관련 기능(파생 테이블 생성, LLM 쿼터, 온톨로지 집계,
+    품질진단, NL-to-SQL, 시맨틱 검색)을 한 차례 스모크 테스트할 것을 권장한다.
+  </div>
+</section>
 </main>
 </div>
 

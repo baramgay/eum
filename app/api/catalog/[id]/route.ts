@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { jsonError, jsonOk } from '@/lib/api'
 import { isQualityContract } from '@/lib/quality-contract'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -33,6 +34,20 @@ export async function PATCH(req: Request, { params }: Params) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return jsonError('Unauthorized', 401)
+
+  const { data: existing, error: existingErr } = await supabase
+    .from('catalog')
+    .select('tenant_id')
+    .eq('dataset_id', id)
+    .maybeSingle()
+  if (existingErr) return jsonError(existingErr.message, 500)
+  if (!existing) return jsonError('데이터셋을 찾을 수 없습니다', 404)
+
+  const role = user.user_metadata?.role as string | undefined
+  const tenantId = user.user_metadata?.tenant_id as string | undefined
+  if (!isPrivilegedRole(role) && existing.tenant_id !== tenantId) {
+    return jsonError('접근 권한이 없습니다', 403)
+  }
 
   const body = await req.json().catch(() => null)
   if (!body || typeof body !== 'object') return jsonError('요청 본문이 없습니다', 400)

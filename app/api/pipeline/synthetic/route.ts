@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { randomHex } from '@/lib/utils'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET() {
   const supabase = await createClient()
@@ -11,7 +12,7 @@ export async function GET() {
   const role     = user.user_metadata?.role as string | undefined
 
   const q = supabase.from('anonymous_data_cases').select('*').order('opened_at', { ascending: false })
-  const { data, error } = role === 'center' ? await q : await q.eq('tenant_id', tenantId ?? '')
+  const { data, error } = isPrivilegedRole(role) ? await q : await q.eq('tenant_id', tenantId ?? '')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json(data ?? [])
 }

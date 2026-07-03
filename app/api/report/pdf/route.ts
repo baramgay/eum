@@ -6,6 +6,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { createClient } from '@/lib/supabase/server'
 import { computeIndicators } from '@/lib/evaluation'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 let pretendardBase64: string | null = null
 
@@ -197,7 +198,7 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
 
   const role = user.user_metadata?.role as string | undefined
-  const tenantId = role === 'center'
+  const tenantId = isPrivilegedRole(role)
     ? (req.nextUrl.searchParams.get('tenant_id') || undefined)
     : (user.user_metadata?.tenant_id as string | undefined)
 
@@ -215,7 +216,7 @@ export async function GET(req: NextRequest) {
   const data = (await computeIndicators(supabase, tenantId)) as Indicators
 
   let compareData: Indicators[] = []
-  if (role === 'center' && compareIds.length > 0) {
+  if (isPrivilegedRole(role) && compareIds.length > 0) {
     compareData = await Promise.all(
       compareIds.map(id => computeIndicators(supabase, id) as Promise<Indicators>)
     )

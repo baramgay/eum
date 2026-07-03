@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 type StepStatus = 'success' | 'running' | 'failed' | 'idle'
 
@@ -77,7 +78,7 @@ export async function GET() {
 
   const role = user.user_metadata?.role as string | undefined
   const userTenant = user.user_metadata?.tenant_id as string | undefined
-  const isCenter = role === 'center'
+  const isCenter = isPrivilegedRole(role)
 
   // ── 병렬 조회 ──
   const [

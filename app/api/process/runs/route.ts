@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET() {
   const supabase = await createClient()
@@ -17,7 +18,7 @@ export async function GET() {
     .order('started_at', { ascending: false })
     .limit(20)
 
-  if (role !== 'center') {
+  if (!isPrivilegedRole(role)) {
     query = query.eq('tenant_id', userTenant)
   }
 

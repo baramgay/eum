@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { draftOpenPlan, draftQualityPlan } from '@/lib/planning'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
   const role = user.user_metadata?.role as string
-  if (role !== 'center') return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
+  if (!isPrivilegedRole(role)) return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const plan = type === 'quality'
     ? await draftQualityPlan(supabase, tenantId)

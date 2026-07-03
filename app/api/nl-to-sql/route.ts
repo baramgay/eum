@@ -100,11 +100,15 @@ export async function POST(req: NextRequest) {
   }
 
   const supabase = await createServiceClient()
+  const scope = {
+    role: user.user_metadata?.role as string | undefined,
+    tenantId: user.user_metadata?.tenant_id as string | undefined,
+  }
 
   // 사용자가 직접 편집한 SQL이 들어온 경우: 생성 단계 걱뜀
   if (body.sql?.trim()) {
     const userSql = ensureLimit(body.sql.trim())
-    const whitelist = await buildWhitelist(supabase)
+    const whitelist = await buildWhitelist(supabase, scope)
     const validation = await validateUserSql(userSql, whitelist)
     if (!validation.ok) {
       await logQuery(supabase, { user_id: user.id, question, sql: userSql, success: false, error_msg: validation.reason })
@@ -145,6 +149,7 @@ export async function POST(req: NextRequest) {
       return { data: data ?? undefined, error: error ? { message: error.message } : undefined }
     },
     maxRetries: 2,
+    scope,
   })
 
   if (!generated || !generated.sql) {

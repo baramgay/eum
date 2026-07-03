@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { runPipelineAndSave } from '@/lib/processor'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function POST(
   _req: Request,
@@ -33,7 +34,7 @@ export async function POST(
   const { data: pipeline } = await supabase
     .from('processing_pipelines').select('*').eq('id', id).maybeSingle()
   if (!pipeline) return NextResponse.json({ error: '파이프라인을 찾을 수 없습니다' }, { status: 404 })
-  if (role !== 'center' && pipeline.tenant_id !== userTenant) {
+  if (!isPrivilegedRole(role) && pipeline.tenant_id !== userTenant) {
     return NextResponse.json({ error: '접근 권한이 없습니다' }, { status: 403 })
   }
 
