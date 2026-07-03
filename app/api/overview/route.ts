@@ -1,7 +1,8 @@
-import { createServiceClient } from '@/lib/supabase/server'
+import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { computeIndicators } from '@/lib/evaluation'
-import { jsonOk } from '@/lib/api'
+import { jsonOk, jsonError } from '@/lib/api'
 import { unstable_cache } from 'next/cache'
+import { requireUser } from '@/lib/api/auth'
 
 const getCachedIndicators = unstable_cache(
   async () => {
@@ -17,6 +18,9 @@ function formatDate(d: Date) {
 }
 
 export async function GET() {
+  const authResult = await requireUser(await createClient())
+  if (!authResult.ok) return jsonError(authResult.error, authResult.status)
+
   const supabase = await createServiceClient()
   const today    = formatDate(new Date())
   const sevenAgo = formatDate(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000))

@@ -1,3 +1,19 @@
+import { timingSafeEqual } from 'crypto'
+
+/**
+ * 타이밍 공격에 안전한 시크릿 비교. CRON_SECRET/QUALITY_SECRET 등
+ * `===` 비교로는 문자열 길이·일치 접두사 길이가 응답 시간 차이로 노출될 수 있는
+ * 지점에 사용한다. 길이가 다르면 즉시 false(비교 자체는 상수 시간이 아니지만
+ * 시크릿 값 노출과 무관해 실질적 위험은 없다).
+ */
+export function safeCompare(a: string, b: string): boolean {
+  if (!a || !b) return false
+  const bufA = Buffer.from(a)
+  const bufB = Buffer.from(b)
+  if (bufA.length !== bufB.length) return false
+  return timingSafeEqual(bufA, bufB)
+}
+
 /**
  * API 라우트 공통 역할 판정 헬퍼
  *
@@ -13,6 +29,26 @@ export function isPrivilegedRole(role: string | null | undefined): boolean {
 
 interface DatasetAccessUser {
   user_metadata?: { role?: string; tenant_id?: string } | null
+}
+
+type AuthClient = { auth: { getUser: () => Promise<{ data: { user: unknown } }> } }
+
+export type RequireUserResult<U> =
+  | { ok: true; user: U }
+  | { ok: false; status: 401; error: string }
+
+/**
+ * 세션 인증 확인 공통 헬퍼. RLS에만 의존해 라우트 자체엔 인증 확인이 없던
+ * 지점(ontology/action, ontology/analytics, tenants GET, overview 등)에 적용한다.
+ * 기존 ~90개 라우트의 개별 `auth.getUser()` 인라인 확인은 이번에 전수 교체하지 않았다
+ * (에러 메시지·구조가 라우트마다 달라 위험 대비 이득이 낮은 광범위 리팩터로 판단).
+ */
+export async function requireUser<U = { id: string; user_metadata?: { role?: string; tenant_id?: string } }>(
+  supabase: AuthClient,
+): Promise<RequireUserResult<U>> {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { ok: false, status: 401, error: '인증이 필요합니다' }
+  return { ok: true, user: user as U }
 }
 
 interface CatalogRow {

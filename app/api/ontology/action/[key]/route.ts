@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { scoreAction, listActions } from '@/lib/ontology/core'
+import { requireUser } from '@/lib/api/auth'
 
 export async function GET(
   req: Request,
@@ -21,6 +22,8 @@ export async function GET(
   const top = Math.min(parseInt(searchParams.get('top') ?? '10', 10), 50)
 
   const supabase = await createClient()
+  const authResult = await requireUser(supabase)
+  if (!authResult.ok) return NextResponse.json({ error: authResult.error }, { status: authResult.status })
 
   return NextResponse.json({
     action: meta.name,

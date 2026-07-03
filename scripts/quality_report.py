@@ -335,7 +335,7 @@ def main():
     args = parser.parse_args()
 
     url = os.getenv('NEXT_PUBLIC_SUPABASE_URL')
-    key = os.getenv('SUPABASE_SERVICE_KEY') or os.getenv('NEXT_PUBLIC_SUPABASE_ANON_KEY')
+    key = os.getenv('SUPABASE_SERVICE_ROLE_KEY') or os.getenv('NEXT_PUBLIC_SUPABASE_ANON_KEY')
     if not url or not key:
         print(
             '오류: NEXT_PUBLIC_SUPABASE_URL 또는 Supabase 키가 .env.local에 없습니다',

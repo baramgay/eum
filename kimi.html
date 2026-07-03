@@ -2057,53 +2057,129 @@ npm run lint</code></pre>
     <code>SET ROLE</code> + JWT claim 시뮬레이션으로 테넌트 격리·컬럼 마스킹·RPC 권한 매트릭스(anon/authenticated/service_role × 13개 함수) 전수 확인
   </div>
 
-  <h3>후속 조치 필요 (이번 세션에서 미적용)</h3>
+  <h3>8-2차 — 후속 조치 이행 (2026-07-03, 같은 날 이어서 진행)</h3>
+  <p>위 "후속 조치 필요" 목록 중 안전하게 처리 가능한 항목을 마저 적용했다. 실제로 팀 판단이 필요하거나
+    효과 대비 위험이 큰 항목은 이유를 명시하고 남겨두었다.</p>
+
+  <div class="finding p1">
+    <div class="title"><span class="badge p1">P1</span> 기존 RLS 정책 30개에 admin 역할 누락 — <code>045</code>로 일괄 수정</div>
+    <p>
+      <b>문제:</b> 044에서 앱 레이어(<code>isPrivilegedRole</code>)는 center/admin을 동등하게 처리하도록 통일했지만,
+      010·011·012·016·019·024·028·037·039 등에서 정의된 실제 RLS 정책 30개는 여전히 <code>role = 'center'</code>만 검사했다.
+      결과적으로 admin 계정은 앱 레이어를 통과해도 DB 단계에서 데이터가 비거나 쓰기가 거부되는 불일치가 남아 있었다.
+    </p>
+    <p>
+      <b>수정:</b> 로컬 재현 DB에서 <code>pg_policies</code>로 30개 정책의 정확한 현재 정의(USING/WITH CHECK/TO)를 추출한 뒤,
+      원래 조건은 그대로 두고 <code>role = 'center'</code>만 <code>role = ANY(ARRAY['center','admin'])</code>로 치환하는
+      <code>DROP POLICY</code>+<code>CREATE POLICY</code> 쌍을 자동 생성해 <code>045_admin_role_rls_parity.sql</code>로 작성했다.
+      <code>SET ROLE authenticated</code> + JWT claim 시뮬레이션으로 admin이 <code>collection_sources</code>·<code>audit_logs</code> 등을
+      center와 동일하게 전체 조회할 수 있고, agency는 여전히 자기 tenant만 보임을 확인했다.
+    </p>
+  </div>
+
+  <div class="finding p1">
+    <div class="title"><span class="badge p1">P1</span> <code>create_derived_table</code> RPC — 두 실행 경로 모두 호출 시 항상 오류가 나는 기존 버그 발견·수정</div>
+    <p>
+      <b>발견 경위:</b> RPC 내부 이중 방어 가드를 추가하며 로컬 Postgres에서 실제로 함수를 실행해 검증하는 과정에서,
+      이 함수가 <b>보안 이슈와 무관하게 애초에 정상 동작한 적이 없다</b>는 것을 확인했다. 관련 Jest 테스트가 전혀 없어
+      (Supabase 클라이언트를 모킹하므로 실제 SQL이 한 번도 실행되지 않음) 지금까지 발견되지 못한 것으로 보인다.
+    </p>
+    <p>
+      <b>버그 1(컬럼 자동 추론 경로):</b> <code>SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(...) AS k</code>에서
+      PL/pgSQL 변수 <code>k</code>와 쿼리 별칭 <code>k</code>가 충돌해 <code>column reference "k" is ambiguous</code> 오류.<br>
+      <b>버그 2(컬럼 수동 지정 경로):</b> <code>WITH ORDINALITY AS c(val, ordinality)</code>로 별칭을 지정해 놓고
+      <code>c->>'name'</code>처럼 레코드 전체를 jsonb인 것처럼 참조해 타입 오류.<br>
+      <b>수정:</b> 쿼리 별칭을 <code>kk</code>로 바꾸고(PL/pgSQL 변수와 충돌 회피), <code>c.val->>'name'</code>으로 정정했다.
+      <code>046_rpc_defense_in_depth.sql</code>에 반영, 자동 추론·수동 지정·다중 행 삽입(NULL 포함) 세 시나리오 모두
+      로컬에서 실제 파생 테이블 생성·조회로 검증했다.
+    </p>
+  </div>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> RPC 함수 내부 이중 방어 추가</div>
+    <p><code>create_derived_table</code>·<code>increment_and_check_quota</code> 본문 맨 앞에
+      <code>IF auth.role() &lt;&gt; 'service_role' THEN RAISE EXCEPTION</code> 가드를 추가했다. 044의 GRANT 회수가 1차 방어,
+      이 가드가 2차 방어다. 로컬에서 <code>GRANT ... TO authenticated</code>를 일부러 다시 부여한 뒤에도 함수 호출이
+      거부됨을 확인했다.</p>
+  </div>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> RLS 의존 라우트에 명시적 인증 확인 추가 + 상수 시간 비교 도입</div>
+    <p>
+      <code>lib/api/auth.ts</code>에 <code>requireUser()</code>(세션 확인 공통 헬퍼)와 <code>safeCompare()</code>
+      (<code>crypto.timingSafeEqual</code> 기반)를 추가했다. <code>/api/ontology/action/[key]</code>·<code>/api/ontology/analytics</code>·
+      <code>GET /api/tenants</code>·<code>/api/overview</code>에 <code>requireUser()</code>를 적용했고,
+      cron 5개 라우트(alerts/collect/ontology/quality/embeddings)와 <code>/api/quality</code>의 시크릿 비교를
+      <code>safeCompare()</code>로 교체했다. 단, 기존 ~90개 라우트의 개별 인증 확인 인라인 코드는 이번에도 전수 교체하지 않았다
+      (에러 메시지·구조 편차가 커서 광범위 교체의 위험이 이득보다 크다고 판단).
+    </p>
+  </div>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> AES-256-CBC → AES-256-GCM + scrypt 키 파생 전환 (하위 호환 유지)</div>
+    <p>
+      <code>lib/collector.ts</code>의 <code>encryptAuthValue</code>/<code>decryptAuthValue</code>를
+      <code>gcm1:</code> 접두사 형식(salt+iv+authTag+ciphertext, scrypt 키 파생)으로 전환했다. 기존 CBC 형식(iv:enc,
+      고정 패딩 키)으로 저장된 값은 접두사가 없으므로 자동으로 레거시 경로로 복호화된다(마이그레이션 스크립트 불필요,
+      다음에 값이 갱신될 때 자연스럽게 새 형식으로 전환). 암호문 변조 시 인증 태그 검증 실패로 원본 복호화가 거부됨을
+      회귀 테스트로 확인했다(<code>__tests__/lib/collector.test.ts</code> 5건 추가).
+    </p>
+  </div>
+
+  <div class="finding p3">
+    <div class="title"><span class="badge p3">P3</span> 스크립트의 <code>SUPABASE_SERVICE_KEY</code> 오기 수정</div>
+    <p><code>scripts/reset_test_passwords.mjs</code>·<code>scripts/quality_report.py</code>를
+      <code>SUPABASE_SERVICE_ROLE_KEY</code>로 정정했다. <code>reset_test_passwords.mjs</code>는 하드코딩된 프로젝트 URL 기본값과
+      비밀번호 <code>'123456'</code> 리터럴도 제거하고 <code>NEXT_PUBLIC_SUPABASE_URL</code>·<code>TEST_USER_PASSWORD</code> 환경변수를
+      필수로 요구하도록 변경했다.</p>
+  </div>
+
+  <div class="finding p3">
+    <div class="title"><span class="badge p3">P3</span> <code>tenants</code>/<code>submissions</code> DELETE 정책 부재 — 의도 문서화</div>
+    <p>두 테이블 모두 RLS 활성화 상태에서 DELETE 정책이 없어 이미 service_role 외에는 삭제가 거부되고 있었다(정책 없음 = 기본 거부).
+      기능적 문제는 아니었으나 향후 혼동을 막기 위해 <code>COMMENT ON TABLE</code>로 의도를 명시했다.</p>
+  </div>
+
+  <h4>이번에도 손대지 않은 항목과 이유</h4>
   <ul>
-    <li><b><code>tenants</code> 컬럼 재설계</b>: reject_reason/notes를 별도 테이블(예: <code>tenant_admin_meta</code>) 또는 뷰로 분리해
-      center/본인 기관 외에는 행 단위로도 완전히 가리도록 재설계. 현재는 anon만 차단된 상태.</li>
-    <li><b>기존 RLS 정책에 admin 역할 추가</b>: 010·011 등 기존 도메인 테이블 정책은 여전히 <code>role = 'center'</code>만 검사한다.
-      앱 레이어는 이번에 <code>isPrivilegedRole</code>로 통일했으나, RLS 정책 자체는 검토 범위가 넓어 이번 세션에 포함하지 않았다.</li>
-    <li><b><code>connector_config</code> 복호화 연동</b>: 지금은 저장 시 암호화만 하고 실제 수집 실행에서 사용하는 코드가 없다(Phase 9 로드맵 항목).
-      연동 시 <code>decryptAuthValue()</code>를 재사용해 커넥터 호출 직전에만 복호화해야 한다.</li>
+    <li><b><code>tenants</code> 컬럼 재설계(reject_reason/notes 기관 간 노출)</b>: 별도 테이블 또는 뷰로 분리해야 완전히 해결되며,
+      여러 호출부(<code>app/admin/page.tsx</code> 등)를 함께 수정해야 하는 스키마 변경이라 이번 범위에서 제외했다. anon 차단은 044에서 이미 적용됨.</li>
+    <li><b><code>connector_config</code> 복호화 실제 연동</b>: 저장 시 암호화는 적용했으나, 이를 소비해 실제로 Postgres/SFTP에 접속하는
+      코드 자체가 아직 없다(kimi.html Phase 9 로드맵 항목 — 별도 기능 구현 필요, 이번 보안 수정 범위 밖).</li>
+    <li><b>대시보드 집계 API(<code>/api/overview</code>, <code>/api/dashboard/quality-signal</code>)의 교차 테넌트 노출</b>: 인증 확인은
+      추가했지만, 응답 내용 자체(전체 테넌트 집계)를 제한할지는 "평가편람 종합점수" 위젯의 의도된 동작인지 팀 판단이 필요해 남겨두었다.</li>
+    <li><b><code>ontology/workspace/share</code> 토큰 쿼리스트링 노출</b>: 재검토 결과, 이건 애초에 "링크만 알면 접근 가능"한 공유 링크
+      기능이라 토큰이 URL에 있는 것 자체가 설계 의도다(구글 문서 공유 링크와 동일한 패턴). 헤더 방식으로 바꾸면 "링크를 붙여넣어 공유"라는
+      핵심 UX가 깨지므로 수정하지 않았다 — 최초 진단에서 다소 과도하게 위험으로 분류했다.</li>
+    <li><b>ESLint <code>react-hooks</code> 신규 규칙 6종</b>과 <b>대형 파일 분리</b>(<code>analyzeEngine.ts</code> 등): 실측 결과 전자는
+      대부분 정상 패턴에 대한 오탐, 후자는 실제 버그·테스트 실패가 없는 구조적 이슈라 이번 보안 수정 세션의 범위·위험 대비 이득이 낮다고
+      판단해 보류했다. 둘 다 별도 리팩터 세션으로 진행하는 것을 권장한다.</li>
+    <li><b><code>lib/api-response.ts</code> 전면 적용, console.error → Sentry 통일, Supabase 타입 생성</b>: 코드 품질 개선이며 보안
+      위험도가 낮아 우선순위상 이번에도 미적용.</li>
+    <li><b><code>status.html.bak</code> 삭제</b>: 삭제 권한이 별도 확인을 요구해 이번 세션에서는 보류했다. 필요하면 알려달라.</li>
+  </ul>
+
+  <h3>8-2차 검증</h3>
+  <div class="evid">
+    npx tsc --noEmit ✅ · npm run lint ✅ (0 errors, 0 warnings) · npm test -- --silent ✅ (54 suites, 624 tests — 이번 라운드
+    신규 회귀 테스트 11건: <code>requireUser</code>/<code>safeCompare</code>, AES-GCM 암호화·하위 호환·변조 탐지) ·
+    rm -rf .next &amp;&amp; npm run build ✅ (전체 라우트 컴파일 성공) · <code>045</code>·<code>046</code>: 로컬 PostgreSQL 16 재현
+    환경에서 001~046 전체 무오류 재적용 확인, admin/center 동등 접근·create_derived_table 3개 시나리오(자동 추론/수동 지정/다중 행)를
+    <code>SET ROLE</code> 기반으로 실제 실행해 검증
+  </div>
+
+  <h3>후속 조치 필요 (여전히 미적용 — 팀 판단 또는 별도 세션 필요)</h3>
+  <ul>
+    <li><b><code>tenants</code> 컬럼 재설계</b>: reject_reason/notes를 별도 테이블 또는 뷰로 분리해 기관 간 교차 노출을 행 단위로 완전히 차단.</li>
+    <li><b><code>connector_config</code> 복호화 연동</b>: 실제 수집 실행 코드와의 통합(Phase 9 로드맵).</li>
     <li><b>CSP <code>unsafe-inline</code>/<code>unsafe-eval</code> 제거</b>: Phase 10 로드맵에 이미 명시된 nonce 기반 CSP 전환.</li>
-    <li><b>RPC 함수 내부 이중 방어</b>: 이번 수정은 GRANT/REVOKE(호출 권한 자체 차단) 중심이다. <code>increment_and_check_quota</code> 등에
-      <code>auth.role() &lt;&gt; 'service_role'</code> 가드를 함수 본문에도 추가하면 향후 실수로 권한이 다시 넓어져도 방어선이 남는다.</li>
-    <li><b>console.error → Sentry/logger 통일</b>: API 라우트 16곳의 <code>catch</code> 블록이 <code>console.error</code>만 호출해
-      운영 환경 장애가 모니터링에 잡히지 않는다. <code>lib/logger.ts</code>·Sentry로 통일 필요.</li>
-    <li><b><code>lib/api-response.ts</code> 전면 적용 또는 제거</b>: 108개 라우트 중 1개만 사용 중인 죽은 표준화 시도.</li>
-    <li><b>Supabase 타입 생성</b>: <code>supabase gen types typescript</code> 미도입으로 <code>lib/nlquery.ts</code>·<code>lib/evaluation.ts</code>의
-      <code>as any</code> 캐스팅이 컬럼명 오타를 컴파일 타임에 잡지 못한다.</li>
-    <li><b>공통 <code>requireUser()</code>/<code>requireRole()</code> 헬퍼 부재</b>: <code>const { data: { user } } = await supabase.auth.getUser(); if (!user) ...</code>
-      401 처리가 ~90개 라우트에 복사돼 있고, 에러 메시지도 라우트마다 제각각이다(<code>'인증이 필요합니다'</code>/<code>'Unauthorized'</code>/<code>'인증되지 않았습니다'</code> 등).
-      이번에는 역할 판정만 <code>isPrivilegedRole()</code>로 통일했고, 인증 확인 자체의 공통화는 별도 리팩터로 남겨둔다.</li>
-    <li><b>대시보드 집계 API의 교차 테넌트 노출 재검토</b>: <code>/api/overview</code>(인증 확인 자체 없음)·<code>/api/dashboard/quality-signal</code>은
-      전체 테넌트의 품질 점수·데이터셋명을 모든 인증 사용자에게 보여준다. 플랫폼 전체 현황판 의도로 보이지만, agency에게도 타 기관 데이터가 보여야
-      하는지는 팀 판단이 필요해 이번에는 수정하지 않았다.</li>
-    <li><b>일부 라우트가 RLS에만 의존하고 라우트 자체엔 인증 확인이 없음</b>: <code>/api/ontology/action/[key]</code>·<code>/api/ontology/analytics</code>·
-      <code>GET /api/tenants</code>(같은 파일의 POST는 확인함)는 현재 RLS가 허용하는 범위와 우연히 일치해 위험하지 않지만, 향후 해당 경로가
-      <code>PUBLIC_PREFIXES</code>에 추가되거나 RLS 정책이 느슨해지면 라우트 자체엔 방어선이 없다. 일관성 있게 명시적 인증 확인을 추가하는 것이 좋다.</li>
-    <li><b>시크릿 비교에 상수 시간 비교 미적용</b>: <code>CRON_SECRET</code>·<code>QUALITY_SECRET</code> 비교가 <code>===</code>/<code>!==</code>로
-      이뤄진다. 타이밍 공격 실효성은 낮지만 <code>crypto.timingSafeEqual</code>로 표준화할 수 있다.</li>
-    <li><b>AES 키 스트레칭·무결성 태그 부재</b>: <code>lib/collector.ts</code>의 <code>getCollectionSecret()</code>이 <code>COLLECTION_SECRET</code>이
-      32자 미만이면 고정 문자 <code>'!'</code>로 패딩한다(HKDF/scrypt 등 KDF 미사용). 또한 AES-256-<b>CBC</b>는 인증 태그가 없어 암호문 변조를
-      탐지하지 못한다. GCM 전환 또는 별도 HMAC 추가를 검토할 것.</li>
-    <li><b><code>submissions</code>/<code>tenants</code> DELETE 정책 부재</b>: 두 테이블 모두 DELETE 정책이 없어 사실상 service_role만
-      삭제 가능하다(의도된 것으로 보이나 명시적 주석·정책이 없어 향후 검토 시 실수와 구분하기 어렵다).</li>
-    <li><b><code>ontology/workspace/share</code> 토큰이 쿼리스트링으로 전달됨</b>: <code>GET ?token=</code> 방식이라 서버 접근 로그·브라우저
-      히스토리·Referrer 헤더에 남을 수 있다. 헤더 또는 POST 바디 전달로 전환 검토.</li>
-    <li><b>같은 환경변수 landmine이 스크립트에도 남아 있음</b>: <code>scripts/reset_test_passwords.mjs</code>, <code>scripts/quality_report.py</code>가
-      존재하지 않는 <code>SUPABASE_SERVICE_KEY</code>를 참조한다(실제 이름은 <code>SUPABASE_SERVICE_ROLE_KEY</code>). API 라우트는 이번에 고쳤으나
-      이 두 스크립트는 미수정 상태다.</li>
-    <li><b>ESLint <code>react-hooks</code> 신규 규칙 6종 전면 비활성화</b>: <code>eslint.config.mjs</code>가 Next 16의
-      <code>set-state-in-effect</code>/<code>preserve-manual-memoization</code>/<code>refs</code>/<code>static-components</code>/
-      <code>memo-consts</code>/<code>immutability</code>를 모두 껐다. 활성화해 실측한 결과 84건 위반이 나오나 대부분 정상적인
-      "마운트 시 fetch" <code>useEffect</code> 패턴에 대한 오탐이었다 — 전면 재작성은 과도하다고 판단해 손대지 않았으나,
-      규칙별로 선별 재검토할 가치는 있다.</li>
-    <li><b>대형 파일 분리 검토(급하지 않음)</b>: <code>lib/analyzeEngine.ts</code>(1,640줄, 순수 통계 함수와 액션 핸들러 혼재)·
-      <code>lib/processor.ts</code>(967줄)·<code>lib/ontology/core.ts</code>(734줄)·<code>lib/collector.ts</code>(601줄, 이번 세션에서도 계속 커짐)는
-      관심사가 섞여 있으나 현재 테스트·동작에 지장은 없어 우선순위를 낮게 잡았다.</li>
-    <li><b>저장소 루트의 <code>status.html.bak</code>(29KB) 정리</b>: 어디에서도 참조되지 않는 오래된 백업 파일로 보인다. 삭제 여부는
-      사용자 확인 후 진행.</li>
+    <li><b>console.error → Sentry/logger 통일</b>: API 라우트 다수의 <code>catch</code> 블록이 구조화 로깅을 거치지 않는다.</li>
+    <li><b><code>lib/api-response.ts</code> 전면 적용 또는 제거</b>: 108개 라우트 중 소수만 사용 중인 표준화 시도.</li>
+    <li><b>Supabase 타입 생성</b>: <code>supabase gen types typescript</code> 미도입.</li>
+    <li><b>공통 <code>requireUser()</code> 전면 도입</b>: 이번에 4개 라우트에 시범 적용했고, 나머지 ~90개 라우트로 확대하는 것은 별도 리팩터로 남겨둔다.</li>
+    <li><b>대시보드 집계 API의 교차 테넌트 노출</b>: 팀 판단 필요(의도된 동작일 가능성 높음).</li>
+    <li><b>ESLint <code>react-hooks</code> 신규 규칙 선별 재검토</b>, <b>대형 파일 분리</b>: 별도 리팩터 세션 권장.</li>
+    <li><b><code>status.html.bak</code> 정리</b>: 삭제 여부 확인 필요.</li>
   </ul>
 
   <div class="note">

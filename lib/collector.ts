@@ -1,7 +1,7 @@
 /**
  * 데이터 수집(Collection) 모듈 — 외부 API/파일 자동 수집 워크플로우
  */
-import { createCipheriv, createDecipheriv, randomBytes } from 'crypto'
+import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inferSchema } from './submission'
 import { randomHex } from './utils'
@@ -14,26 +14,58 @@ import {
 
 // ─── auth_value 암호화/복호화 ──────────────────────────────────────────────
 // 빌드 시 모듈 로드 오류 방지: 함수 호출 시점에 검증 (lazy init)
-function getCollectionSecret(): string {
+function requireCollectionSecret(): string {
   const raw = process.env.COLLECTION_SECRET
   if (!raw) throw new Error('COLLECTION_SECRET 환경변수가 설정되지 않았습니다. 32바이트 이상의 AES-256 키를 설정해 주세요.')
-  return raw.padEnd(32, '!').slice(0, 32)
+  return raw
 }
 
+// 레거시(v1) 형식 전용 키 파생 — 과거 데이터 복호화 하위 호환을 위해서만 유지한다.
+// 고정 문자 패딩이라 키 스트레칭 효과가 없어 신규 암호화에는 사용하지 않는다.
+function legacyCbcKey(secret: string): Buffer {
+  return Buffer.from(secret.padEnd(32, '!').slice(0, 32))
+}
+
+const GCM_PREFIX = 'gcm1:'
+
+/**
+ * AES-256-GCM + scrypt 키 파생(랜덤 salt) 방식. 이전 CBC 방식은 무결성 태그가 없어
+ * 암호문 변조를 탐지하지 못하고, 키 파생도 단순 패딩이라 스트레칭 효과가 없었다.
+ * 형식: `gcm1:<salt>:<iv>:<authTag>:<ciphertext>` (hex).
+ */
 export function encryptAuthValue(plain: string): string {
-  const secret = getCollectionSecret()
-  const iv = randomBytes(16)
-  const cipher = createCipheriv('aes-256-cbc', Buffer.from(secret), iv)
+  const secret = requireCollectionSecret()
+  const salt = randomBytes(16)
+  const key = scryptSync(secret, salt, 32)
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
   const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
-  return iv.toString('hex') + ':' + enc.toString('hex')
+  const tag = cipher.getAuthTag()
+  return GCM_PREFIX + [salt, iv, tag, enc].map(b => b.toString('hex')).join(':')
 }
 
 export function decryptAuthValue(encrypted: string): string {
+  if (encrypted.startsWith(GCM_PREFIX)) {
+    const parts = encrypted.slice(GCM_PREFIX.length).split(':')
+    if (parts.length !== 4) return encrypted
+    const [saltHex, ivHex, tagHex, encHex] = parts
+    try {
+      const secret = requireCollectionSecret()
+      const key = scryptSync(secret, Buffer.from(saltHex, 'hex'), 32)
+      const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'))
+      decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
+      return Buffer.concat([decipher.update(Buffer.from(encHex, 'hex')), decipher.final()]).toString('utf8')
+    } catch {
+      return encrypted  // 복호화·무결성 검증 실패 시 원본 반환 (하위 호환)
+    }
+  }
+
+  // 레거시(v1) AES-256-CBC 형식(iv:enc) — 과거 저장된 값 하위 호환
   const [ivHex, encHex] = encrypted.split(':')
   if (!ivHex || !encHex) return encrypted  // 평문이면 그대로 반환 (하위 호환)
   try {
-    const secret = getCollectionSecret()
-    const decipher = createDecipheriv('aes-256-cbc', Buffer.from(secret), Buffer.from(ivHex, 'hex'))
+    const secret = requireCollectionSecret()
+    const decipher = createDecipheriv('aes-256-cbc', legacyCbcKey(secret), Buffer.from(ivHex, 'hex'))
     return Buffer.concat([decipher.update(Buffer.from(encHex, 'hex')), decipher.final()]).toString('utf8')
   } catch {
     return encrypted  // 복호화 실패 시 원본 반환 (하위 호환)

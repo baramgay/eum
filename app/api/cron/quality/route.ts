@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { runQuality } from '@/lib/quality'
 import { getNextRunAt } from '@/lib/cron'
 import { createNotification } from '@/lib/notifications'
+import { safeCompare } from '@/lib/api/auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -10,7 +11,7 @@ export const maxDuration = 300
 export async function GET(req: NextRequest) {
   // Vercel Cron 인증
   const secret = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
-  if (!secret || !process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
+  if (!secret || !process.env.CRON_SECRET || !safeCompare(secret, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

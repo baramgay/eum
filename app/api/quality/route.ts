@@ -3,6 +3,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { runAll, getQualityHistory, getQualityCompare, getLatestResults } from '@/lib/quality'
 import { createNotification } from '@/lib/notifications'
 import { err } from '@/lib/api-response'
+import { safeCompare } from '@/lib/api/auth'
 
 /**
  * collection_logs 기준으로 준비성(readiness) 점수를 측정한다.
@@ -93,7 +94,7 @@ export async function POST(req: NextRequest) {
     // 운영 환경에서는 QUALITY_SECRET을 별도로 설정해 서비스롤 키 노출을 방지한다
     const serviceKey = req.headers.get('x-service-key')
     const expectedKey = process.env.QUALITY_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-    const isService = Boolean(serviceKey && expectedKey && serviceKey === expectedKey)
+    const isService = Boolean(serviceKey && expectedKey && safeCompare(serviceKey, expectedKey))
 
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()

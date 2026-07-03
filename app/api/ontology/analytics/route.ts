@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { runAnalytics } from '@/lib/ontology/analytics'
 import type { AnalyticsPayload, AnalyticsResult } from '@/lib/ontology/types'
+import { requireUser } from '@/lib/api/auth'
 
 const VALID_METRICS = ['degree', 'weightedDegree', 'betweenness', 'closeness', 'eigenvector']
 const VALID_TYPES = ['centrality', 'community', 'path', 'similarity', 'anomaly']
@@ -31,9 +32,9 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as Record<string, unknown>
     return await handleAnalytics(body)
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err?.message ?? '요청 처리 중 오류가 발생했습니다' },
+      { error: err instanceof Error ? err.message : '요청 처리 중 오류가 발생했습니다' },
       { status: 400 },
     )
   }
@@ -47,9 +48,9 @@ export async function GET(req: Request) {
       body[key] = value
     })
     return await handleAnalytics(body)
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err?.message ?? '요청 처리 중 오류가 발생했습니다' },
+      { error: err instanceof Error ? err.message : '요청 처리 중 오류가 발생했습니다' },
       { status: 400 },
     )
   }
@@ -59,6 +60,9 @@ async function handleAnalytics(body: Record<string, unknown>) {
   const payload = parsePayload(body)
 
   const supabase = await createClient()
+  const authResult = await requireUser(supabase)
+  if (!authResult.ok) return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+
   const { data: nodes } = await supabase.from('onto_objects').select('*')
   const { data: edges } = await supabase.from('onto_links').select('*')
 

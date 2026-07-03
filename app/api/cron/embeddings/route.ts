@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { getEmbedding } from '@/lib/ai/embeddings'
 import { env } from '@/lib/env'
+import { safeCompare } from '@/lib/api/auth'
 
 export const runtime = 'nodejs'
 
@@ -9,7 +10,7 @@ const MAX_JOBS = 100
 
 export async function GET(req: NextRequest) {
   const secret = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
-  if (!secret || secret !== env.CRON_SECRET) {
+  if (!secret || !env.CRON_SECRET || !safeCompare(secret, env.CRON_SECRET)) {
     return NextResponse.json({ error: '인증 실패' }, { status: 401 })
   }
 

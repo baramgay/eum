@@ -38,6 +38,45 @@ describe('collector 유틸리티', () => {
     })
   })
 
+  describe('encryptAuthValue / decryptAuthValue (AES-256-GCM)', () => {
+    it('gcm1: 접두사 형식으로 암호화하고 정확히 복호화한다', async () => {
+      const { encryptAuthValue, decryptAuthValue } = await loadCollector()
+      const encrypted = encryptAuthValue('원본-비밀값')
+      expect(encrypted.startsWith('gcm1:')).toBe(true)
+      expect(decryptAuthValue(encrypted)).toBe('원본-비밀값')
+    })
+
+    it('같은 평문도 매번 다른 salt/iv로 암호화한다(무작위성)', async () => {
+      const { encryptAuthValue } = await loadCollector()
+      expect(encryptAuthValue('같은값')).not.toBe(encryptAuthValue('같은값'))
+    })
+
+    it('암호문이 변조되면 원문 대신 원본 암호문 문자열을 반환한다(무결성 검증 실패)', async () => {
+      const { encryptAuthValue, decryptAuthValue } = await loadCollector()
+      const encrypted = encryptAuthValue('변조테스트')
+      const tampered = encrypted.slice(0, -2) + (encrypted.slice(-2) === 'aa' ? 'bb' : 'aa')
+      expect(decryptAuthValue(tampered)).toBe(tampered)
+    })
+
+    it('레거시 AES-256-CBC(iv:enc) 형식도 계속 복호화한다(하위 호환)', async () => {
+      const { createCipheriv } = await import('crypto')
+      const { decryptAuthValue } = await loadCollector()
+      // 기존 padEnd 파생 방식과 동일하게 레거시 암호문을 직접 생성
+      const legacyKey = Buffer.from('test-secret-32chars-long-value!!'.padEnd(32, '!').slice(0, 32))
+      const iv = Buffer.from('0123456789abcdef')
+      const cipher = createCipheriv('aes-256-cbc', legacyKey, iv)
+      const enc = Buffer.concat([cipher.update('레거시값', 'utf8'), cipher.final()])
+      const legacyEncrypted = iv.toString('hex') + ':' + enc.toString('hex')
+
+      expect(decryptAuthValue(legacyEncrypted)).toBe('레거시값')
+    })
+
+    it('평문(암호화되지 않은 값)은 그대로 반환한다', async () => {
+      const { decryptAuthValue } = await loadCollector()
+      expect(decryptAuthValue('plain-text-no-colon')).toBe('plain-text-no-colon')
+    })
+  })
+
   describe('connector_config 자격증명 암호화/마스킹', () => {
     it('password/privateKey/authValue를 암호화하고 나머지 필드는 그대로 둔다', async () => {
       const { encryptConnectorConfig, decryptAuthValue } = await loadCollector()

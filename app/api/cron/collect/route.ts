@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { runCollection, calcNextRunAt } from '@/lib/collector'
 import type { CollectionJob } from '@/lib/collector'
+import { safeCompare } from '@/lib/api/auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -33,7 +34,7 @@ async function runJobWithTimeout(
 export async function GET(req: NextRequest) {
   // Vercel Cron 인증
   const secret = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
-  if (!secret || !process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
+  if (!secret || !process.env.CRON_SECRET || !safeCompare(secret, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

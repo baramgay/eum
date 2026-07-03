@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { logAction } from '@/lib/audit'
-import { isPrivilegedRole } from '@/lib/api/auth'
+import { isPrivilegedRole, requireUser } from '@/lib/api/auth'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const supabase = await createClient()
+  const authResult = await requireUser(supabase)
+  if (!authResult.ok) return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+
   const { data } = await supabase.from('tenants').select('*')
     .order('gov_type', { ascending: false }).order('name')
   return NextResponse.json(data ?? [])
