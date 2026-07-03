@@ -2238,6 +2238,58 @@ npm run lint</code></pre>
     rm -rf .next &amp;&amp; npm run build ✅ (전체 라우트 컴파일 성공)
   </div>
 
+  <h3>8-4차 — tenants 뷰 재설계를 검토하다 발견한 심각한 기존 버그 수정 (2026-07-03)</h3>
+  <p>
+    "tenants 뷰 기반 재설계"를 제대로 진행하기 전에 현재 RLS 상태부터 <code>pg_policies</code>로 다시 확인하는 과정에서,
+    보안과 무관한 <b>훨씬 심각한 기존 버그</b>를 발견했다.
+  </p>
+
+  <div class="finding p0">
+    <div class="title"><span class="badge p0">P0</span> <code>tenants</code> 테이블에 INSERT/UPDATE/DELETE 정책이 전혀 없어 기관 등록·승인·반려·삭제가 전부 무동작</div>
+    <p>
+      <b>발견 경위:</b> <code>tenants</code>는 001_initial.sql 이후 지금까지 <code>tenants_public_read</code>(SELECT 전용) 정책
+      단 하나만 가지고 있었다. <code>app/api/tenants/route.ts</code>(POST, 기관 등록)와 <code>app/api/tenants/[id]/route.ts</code>
+      (PATCH 승인/반려, DELETE)는 모두 <code>createClient()</code>(RLS가 적용되는 authenticated 연결)를 사용하는데,
+      RLS가 켜진 테이블에서 해당 명령에 대한 정책이 하나도 없으면 Postgres는 기본적으로 그 명령 전체를 거부한다.
+    </p>
+    <p>
+      <b>로컬 재현 검증 결과</b> (center 역할로 실제 실행):<br>
+      • <code>INSERT</code>(신규 기관 등록) → <code>new row violates row-level security policy</code> 예외로 <b>항상 실패</b><br>
+      • <code>UPDATE</code>(승인/반려/메모 저장) → 에러 없이 <b>0 rows 영향</b> — API는 <code>{ ok: true }</code>를 반환해 성공한 것처럼 보이지만
+      실제로는 DB에 아무 변화가 없다<br>
+      • <code>DELETE</code>(기관 삭제) → 마찬가지로 에러 없이 0 rows<br>
+      즉 관리자 페이지의 "기관 등록" 버튼은 항상 에러를 냈을 것이고, "승인"·"반려"·"메모 저장" 버튼은 에러 없이 조용히
+      아무 효과도 없었을 것이다 — 후자가 훨씬 발견하기 어려운 유형의 버그다.
+    </p>
+    <p>
+      <b>수정:</b> 앱 레이어가 이미 강제하고 있는 조건(POST/PATCH/DELETE 전부 center 또는 admin 전용)과 동일하게
+      INSERT/UPDATE/DELETE 정책 3개를 추가했다(<code>047_tenants_write_policies.sql</code>). 로컬 재현 환경에서
+      center와 admin 양쪽 역할로 등록→승인/반려→삭제 전체 흐름이 실제로 동작함을 확인했고, agency 역할로는
+      여전히 거부됨을 확인했다.
+    </p>
+    <p>
+      <b>추가 점검:</b> 혹시 같은 유형의 버그가 다른 테이블에도 있는지, RLS가 켜진 전체 41개 테이블을 <code>pg_policies</code>로
+      전수 조사해 정책이 존재하는 명령(SELECT/INSERT/UPDATE/DELETE)과 앱 코드가 실제로 그 테이블에 대해 수행하는 명령을
+      전부 교차 검증했다. <code>catalog</code>·<code>notifications</code>·<code>api_access_logs</code>·<code>webhook_logs</code>·
+      <code>gold_*</code>·<code>rag_evals</code> 등 SELECT/일부 명령만 정책이 있는 테이블들은 모두 나머지 명령이 항상
+      service_role 연결(RLS 우회)을 통해서만 수행되고 있어 실제 문제가 없음을 확인했다. <code>tenants</code>가 유일한 사례였다.
+    </p>
+  </div>
+
+  <h3>8-4차 검증</h3>
+  <div class="evid">
+    로컬 PostgreSQL 16 + Supabase 역할/JWT 스텁 재현 환경에서 001~047 전체 마이그레이션 무오류 재적용 확인 ·
+    center/admin 역할로 기관 등록(INSERT)→승인/반려(UPDATE)→삭제(DELETE) 전체 흐름 실제 실행 검증 ·
+    agency 역할은 각 명령에서 거부됨을 확인 · RLS 활성화 41개 테이블 전수 조사로 동일 유형 버그 부재 확인 ·
+    npx tsc --noEmit ✅ · npm run lint ✅ · npm test -- --silent ✅ (54 suites, 616 tests, 앱 코드 변경 없음 — 순수 SQL 마이그레이션) ·
+    npm run build ✅
+  </div>
+
+  <div class="note">
+    <b>배포 시 필수:</b> <code>047_tenants_write_policies.sql</code>을 실제 Supabase 프로젝트에 적용하지 않으면 기관 등록·승인·반려·삭제
+    기능이 계속 무동작 상태로 남는다. 044~046과 함께 반드시 적용해야 한다.
+  </div>
+
   <h3>후속 조치 필요 (여전히 미적용 — 팀 판단 또는 별도 세션 필요)</h3>
   <ul>
     <li><b><code>tenants</code> 뷰 기반 재설계</b>: 앱 경로는 막았으나, 인증된 사용자가 PostgREST에 직접 접근하는 경로까지 막으려면
