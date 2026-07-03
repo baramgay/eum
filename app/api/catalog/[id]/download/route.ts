@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { checkDatasetAccess } from '@/lib/api/auth'
 import { resolveSourceKind, toCSV } from '@/lib/utilization'
 import { readFile } from 'fs/promises'
 import { join } from 'path'
@@ -84,17 +85,17 @@ export async function GET(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return new Response(JSON.stringify({ error: '인증이 필요합니다.' }), { status: 401 })
 
-  const { data: catalog, error: catErr } = await supabase
+  const access = await checkDatasetAccess(supabase, user, id)
+  if (!access.ok) return new Response(JSON.stringify({ error: access.error }), { status: access.status })
+  const { table_name: tableName } = access.catalog
+
+  const { data: titleRow } = await supabase
     .from('catalog')
-    .select('table_name, title, is_open')
+    .select('title')
     .eq('dataset_id', id)
     .maybeSingle()
+  const title = (titleRow?.title as string | undefined) ?? id
 
-  if (catErr || !catalog) {
-    return new Response(JSON.stringify({ error: '데이터셋을 찾을 수 없습니다.' }), { status: 404 })
-  }
-
-  const { table_name: tableName, title } = catalog
   const kind = resolveSourceKind(tableName)
   const safeTitle = title.replace(/[^\w가-힣\s-]/g, '_').slice(0, 50)
 

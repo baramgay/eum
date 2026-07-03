@@ -28,7 +28,7 @@ export async function GET(req: Request) {
   }
 
   if (!tenantId) return NextResponse.json({ error: 'tenant_id 파라미터가 필요합니다' }, { status: 400 })
-  if (role === 'agency' && userTenant !== tenantId) {
+  if (!isPrivilegedRole(role) && userTenant !== tenantId) {
     return NextResponse.json({ error: '자신의 기관 데이터만 조회할 수 있습니다' }, { status: 403 })
   }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { computeAiReadyChecklist } from '@/lib/evaluation'
+import { checkDatasetAccess } from '@/lib/api/auth'
 
 export async function GET(
   _req: NextRequest,
@@ -10,6 +11,9 @@ export async function GET(
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
+
+  const access = await checkDatasetAccess(supabase, user, id)
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })
 
   const service = await createServiceClient()
   const { data, error } = await service

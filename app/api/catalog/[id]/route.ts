@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { jsonError, jsonOk } from '@/lib/api'
 import { isQualityContract } from '@/lib/quality-contract'
-import { isPrivilegedRole } from '@/lib/api/auth'
+import { isPrivilegedRole, checkDatasetAccess } from '@/lib/api/auth'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -12,6 +12,9 @@ export async function GET(_req: Request, { params }: Params) {
   if (!user) {
     return jsonError('Unauthorized', 401)
   }
+
+  const access = await checkDatasetAccess(supabase, user, id)
+  if (!access.ok) return jsonError(access.error, access.status)
 
   const { data, error } = await supabase
     .from('catalog')
