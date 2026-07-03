@@ -76,8 +76,8 @@ export async function GET() {
     return NextResponse.json({ error: '인증되지 않았습니다' }, { status: 401 })
   }
 
-  const role = user.user_metadata?.role as string | undefined
-  const userTenant = user.user_metadata?.tenant_id as string | undefined
+  const role = user.app_metadata?.role as string | undefined
+  const userTenant = user.app_metadata?.tenant_id as string | undefined
   const isCenter = isPrivilegedRole(role)
 
   // ── 병렬 조회 ──

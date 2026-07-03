@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   // 임시 source 객체 구성 (DB 저장 없이 즉시 실행)
   const src: CollectionSource = {
     source_id:    'test_preview',
-    tenant_id:    user.user_metadata?.tenant_id ?? '',
+    tenant_id:    user.app_metadata?.tenant_id ?? '',
     title:        body.title ?? '미리보기 테스트',
     description:  null,
     url:          body.url ?? '',

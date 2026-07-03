@@ -8,8 +8,8 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
 
-  const tenantId = user.user_metadata?.tenant_id as string | undefined
-  const role     = user.user_metadata?.role as string | undefined
+  const tenantId = user.app_metadata?.tenant_id as string | undefined
+  const role     = user.app_metadata?.role as string | undefined
 
   const q = supabase.from('analysis_records').select('*').order('performed_at', { ascending: false })
   const { data, error } = isPrivilegedRole(role) ? await q : await q.eq('tenant_id', tenantId ?? '')
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
 
-  const tenantId = user.user_metadata?.tenant_id as string
+  const tenantId = user.app_metadata?.tenant_id as string
   const body = await req.json() as {
     title: string; purpose?: string; datasets_used?: string[]
     result_summary?: string; policy_applied?: boolean; performed_at: string

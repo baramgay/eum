@@ -28,7 +28,7 @@ async function requireAdmin() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
-  const role = user.user_metadata?.role as string | undefined
+  const role = user.app_metadata?.role as string | undefined
   if (role !== 'admin' && role !== 'center') return null
   return user
 }
@@ -73,7 +73,7 @@ export async function PATCH(
     return NextResponse.json({ error: '사용자를 찾을 수 없습니다' }, { status: 404 })
 
   const existing = await getRes.json() as Record<string, unknown>
-  const prevMeta = (existing.user_metadata ?? {}) as Record<string, unknown>
+  const prevMeta = (existing.app_metadata ?? {}) as Record<string, unknown>
   const prevRole = prevMeta.role as string | undefined
 
   const updatedMeta = { ...prevMeta, role: body.role }
@@ -81,7 +81,7 @@ export async function PATCH(
   const putRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
     method: 'PUT',
     headers: adminHeaders(),
-    body: JSON.stringify({ user_metadata: updatedMeta }),
+    body: JSON.stringify({ app_metadata: updatedMeta }),
   })
 
   if (!putRes.ok) {

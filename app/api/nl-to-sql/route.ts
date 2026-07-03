@@ -101,8 +101,8 @@ export async function POST(req: NextRequest) {
 
   const supabase = await createServiceClient()
   const scope = {
-    role: user.user_metadata?.role as string | undefined,
-    tenantId: user.user_metadata?.tenant_id as string | undefined,
+    role: user.app_metadata?.role as string | undefined,
+    tenantId: user.app_metadata?.tenant_id as string | undefined,
   }
 
   // 사용자가 직접 편집한 SQL이 들어온 경우: 생성 단계 걱뜀

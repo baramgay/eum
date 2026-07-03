@@ -11,7 +11,7 @@ export async function DELETE(_req: Request, { params }: Params) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role = user.user_metadata?.role as string
+  const role = user.app_metadata?.role as string
   if (role !== 'center' && role !== 'admin') {
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
   }

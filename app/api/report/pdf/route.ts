@@ -197,10 +197,10 @@ export async function GET(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
 
-  const role = user.user_metadata?.role as string | undefined
+  const role = user.app_metadata?.role as string | undefined
   const tenantId = isPrivilegedRole(role)
     ? (req.nextUrl.searchParams.get('tenant_id') || undefined)
-    : (user.user_metadata?.tenant_id as string | undefined)
+    : (user.app_metadata?.tenant_id as string | undefined)
 
   const compareIds = req.nextUrl.searchParams.get('compare_ids')
     ?.split(',')

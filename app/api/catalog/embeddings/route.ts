@@ -10,7 +10,7 @@ export const runtime = 'nodejs'
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || !isPrivilegedRole(user.user_metadata?.role)) {
+  if (!user || !isPrivilegedRole(user.app_metadata?.role)) {
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
   }
 

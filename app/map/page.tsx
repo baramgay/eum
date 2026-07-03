@@ -37,7 +37,7 @@ export default async function MapPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      <Header userEmail={user.email} role={user.user_metadata?.role} />
+      <Header userEmail={user.email} role={user.app_metadata?.role} />
       <main className="max-w-7xl mx-auto px-4 py-3">
         <ErrorBoundary>
           <Suspense fallback={

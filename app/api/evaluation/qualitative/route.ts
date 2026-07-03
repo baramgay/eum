@@ -7,7 +7,7 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const tenantId = user.user_metadata?.tenant_id as string
+  const tenantId = user.app_metadata?.tenant_id as string
   if (!tenantId) return NextResponse.json({ error: 'tenant_id 없음' }, { status: 400 })
 
   const { data, error } = await supabase
@@ -39,7 +39,7 @@ export async function PUT(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const tenantId = user.user_metadata?.tenant_id as string
+  const tenantId = user.app_metadata?.tenant_id as string
   if (!tenantId) return NextResponse.json({ error: 'tenant_id 없음' }, { status: 400 })
 
   const body = await req.json() as { key: string; status: 'ok' | 'warn' | 'na'; note?: string }

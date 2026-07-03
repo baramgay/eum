@@ -57,7 +57,7 @@ function mockUser(role: string | null) {
   ;(createServerClient as jest.Mock).mockImplementation(() => ({
     auth: {
       getUser: jest.fn().mockResolvedValue({
-        data: { user: role ? { id: 'u1', email: 'a@b.com', user_metadata: { role } } : null },
+        data: { user: role ? { id: 'u1', email: 'a@b.com', app_metadata: { role } } : null },
       }),
     },
   }))

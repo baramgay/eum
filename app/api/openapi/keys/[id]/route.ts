@@ -15,8 +15,8 @@ export async function PATCH(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role     = user.user_metadata?.role as string
-  const tenantId = user.user_metadata?.tenant_id as string
+  const role     = user.app_metadata?.role as string
+  const tenantId = user.app_metadata?.tenant_id as string
 
   // 권한 확인: 해당 키가 본인 tenant 것인지 확인
   const { data: existing } = await supabase
@@ -73,8 +73,8 @@ export async function DELETE(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role     = user.user_metadata?.role as string
-  const tenantId = user.user_metadata?.tenant_id as string
+  const role     = user.app_metadata?.role as string
+  const tenantId = user.app_metadata?.tenant_id as string
 
   const { data: existing } = await supabase
     .from('api_keys')

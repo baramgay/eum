@@ -363,8 +363,8 @@ export async function POST(req: NextRequest) {
       const toolMessages: ChatMessage[] = []
       for (const call of first.tool_calls as ToolCall[]) {
         const scope: AccessScope = {
-          role: user.user_metadata?.role as string | undefined,
-          tenantId: user.user_metadata?.tenant_id as string | undefined,
+          role: user.app_metadata?.role as string | undefined,
+          tenantId: user.app_metadata?.tenant_id as string | undefined,
         }
         const { content, result } = await executeToolCall(supabase, call, user.id, scope)
         if (result && (call.function.name === 'query_dataset' || call.function.name.startsWith('query_dataset_'))) {

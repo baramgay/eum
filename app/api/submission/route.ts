@@ -17,8 +17,8 @@ export async function GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role       = user.user_metadata?.role as string
-  const userTenant = user.user_metadata?.tenant_id as string
+  const role       = user.app_metadata?.role as string
+  const userTenant = user.app_metadata?.tenant_id as string
 
   if (all) {
     if (!isPrivilegedRole(role)) return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
@@ -48,8 +48,8 @@ export async function POST(req: Request) {
 
   if (!tenantId) return NextResponse.json({ error: 'tenant_id가 필요합니다' }, { status: 400 })
 
-  const role       = user.user_metadata?.role as string
-  const userTenant = user.user_metadata?.tenant_id as string
+  const role       = user.app_metadata?.role as string
+  const userTenant = user.app_metadata?.tenant_id as string
   if (role === 'agency' && userTenant !== tenantId) {
     return NextResponse.json({ error: '자신의 기관 데이터만 등록할 수 있습니다' }, { status: 403 })
   }

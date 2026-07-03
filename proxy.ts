@@ -88,7 +88,7 @@ export async function proxy(request: NextRequest) {
   const isAdminApi = pathname.startsWith('/api/admin/')
   const isCompareApi = pathname === '/api/evaluation/compare' || pathname.startsWith('/api/evaluation/compare/')
 
-  if (user && (isAdminPage || isAdminApi || isCompareApi) && user.user_metadata?.role !== 'center') {
+  if (user && (isAdminPage || isAdminApi || isCompareApi) && user.app_metadata?.role !== 'center') {
     if (isAdminPage) {
       const homeUrl = request.nextUrl.clone()
       homeUrl.pathname = '/'

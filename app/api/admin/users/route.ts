@@ -40,7 +40,7 @@ export async function GET(req: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
-  if (!isPrivilegedRole(user.user_metadata?.role))
+  if (!isPrivilegedRole(user.app_metadata?.role))
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const limit = adminRateLimiter.isAllowed(`admin:read:${user.id}`)
@@ -65,8 +65,8 @@ export async function GET(req: Request) {
   const users = (raw.users ?? []).map(u => ({
     id:              u.id,
     email:           u.email,
-    role:            (u.user_metadata as Record<string, unknown>)?.role ?? 'viewer',
-    tenant_id:       (u.user_metadata as Record<string, unknown>)?.tenant_id ?? null,
+    role:            (u.app_metadata as Record<string, unknown>)?.role ?? 'viewer',
+    tenant_id:       (u.app_metadata as Record<string, unknown>)?.tenant_id ?? null,
     created_at:      u.created_at,
     last_sign_in_at: u.last_sign_in_at,
     confirmed_at:    u.confirmed_at,
@@ -87,7 +87,7 @@ export async function POST(req: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
-  if (!isPrivilegedRole(user.user_metadata?.role))
+  if (!isPrivilegedRole(user.app_metadata?.role))
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const limit = adminRateLimiter.isAllowed(`admin:write:${user.id}`)
@@ -118,7 +118,7 @@ export async function POST(req: Request) {
       email:         body.email,
       password:      body.password,
       email_confirm: true,
-      user_metadata: meta,
+      app_metadata: meta,
     }),
   })
 

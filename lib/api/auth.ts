@@ -17,18 +17,21 @@ export function safeCompare(a: string, b: string): boolean {
 /**
  * API 라우트 공통 역할 판정 헬퍼
  *
- * 배경: `user_metadata.role`은 'admin' | 'center' | 'agency' | 'viewer' | 'public' 5종이며,
+ * 배경: `app_metadata.role`은 'admin' | 'center' | 'agency' | 'viewer' | 'public' 5종이며,
  * 'admin'은 `app/api/admin/users/[id]/role/route.ts`에서 실제로 배정 가능한 역할이다.
  * 그러나 다수의 라우트가 `role !== 'center'`만으로 센터 전용 게이트를 걸어,
  * admin 계정이 자신의 권한 범위 내 기능에서도 403으로 차단되는 문제가 있었다.
  * 이 헬퍼로 판정 기준을 한 곳에 모아 향후 드리프트를 방지한다.
+ *
+ * role·tenant_id는 app_metadata에 저장한다(2026-07-04, 048_app_metadata_migration).
+ * user_metadata는 클라이언트 SDK로 최종사용자가 직접 수정 가능해 권한 판정에 쓸 수 없다.
  */
 export function isPrivilegedRole(role: string | null | undefined): boolean {
   return role === 'center' || role === 'admin'
 }
 
 interface DatasetAccessUser {
-  user_metadata?: { role?: string; tenant_id?: string } | null
+  app_metadata?: { role?: string; tenant_id?: string; [key: string]: unknown } | null
 }
 
 type AuthClient = { auth: { getUser: () => Promise<{ data: { user: unknown } }> } }
@@ -43,7 +46,7 @@ export type RequireUserResult<U> =
  * 기존 ~90개 라우트의 개별 `auth.getUser()` 인라인 확인은 이번에 전수 교체하지 않았다
  * (에러 메시지·구조가 라우트마다 달라 위험 대비 이득이 낮은 광범위 리팩터로 판단).
  */
-export async function requireUser<U = { id: string; user_metadata?: { role?: string; tenant_id?: string } }>(
+export async function requireUser<U = { id: string; app_metadata?: { role?: string; tenant_id?: string } }>(
   supabase: AuthClient,
 ): Promise<RequireUserResult<U>> {
   const { data: { user } } = await supabase.auth.getUser()
@@ -82,8 +85,8 @@ export async function checkDatasetAccess(
 
   if (error || !catalog) return { ok: false, status: 404, error: '데이터셋을 찾을 수 없습니다' }
 
-  const role = user?.user_metadata?.role
-  const tenantId = user?.user_metadata?.tenant_id
+  const role = user?.app_metadata?.role
+  const tenantId = user?.app_metadata?.tenant_id
   const visible = catalog.is_open === true || isPrivilegedRole(role) || (!!tenantId && catalog.tenant_id === tenantId)
 
   if (!visible) return { ok: false, status: 403, error: '접근 권한이 없습니다' }

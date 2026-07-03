@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 async function requireCenter(supabase: Awaited<ReturnType<typeof createClient>>) {
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || !isPrivilegedRole(user.user_metadata?.role)) return null
+  if (!user || !isPrivilegedRole(user.app_metadata?.role)) return null
   return user
 }
 

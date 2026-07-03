@@ -12,7 +12,7 @@ export async function POST(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role = user.user_metadata?.role as string
+  const role = user.app_metadata?.role as string
   if (!isPrivilegedRole(role)) return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const body: { comment?: string } = await req.json()

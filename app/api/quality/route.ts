@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
 
-    if (!isService && (!user || !['center', 'agency'].includes(user.user_metadata?.role))) {
+    if (!isService && (!user || !['center', 'agency'].includes(user.app_metadata?.role))) {
       return jsonError('인증·권한이 필요합니다', 401)
     }
 

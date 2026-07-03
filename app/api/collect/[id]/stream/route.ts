@@ -16,8 +16,8 @@ export async function GET(_req: Request, { params }: Params) {
     })
   }
 
-  const role     = user.user_metadata?.role as string
-  const tenantId = user.user_metadata?.tenant_id as string
+  const role     = user.app_metadata?.role as string
+  const tenantId = user.app_metadata?.tenant_id as string
 
   const svcClient = await createServiceClient()
 

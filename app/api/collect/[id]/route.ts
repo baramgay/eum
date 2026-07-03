@@ -12,8 +12,8 @@ export async function GET(_req: Request, { params }: Params) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role       = user.user_metadata?.role as string
-  const userTenant = user.user_metadata?.tenant_id as string
+  const role       = user.app_metadata?.role as string
+  const userTenant = user.app_metadata?.tenant_id as string
 
   const { data: src, error } = await supabase
     .from('collection_sources')
@@ -47,8 +47,8 @@ export async function PATCH(req: Request, { params }: Params) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role       = user.user_metadata?.role as string
-  const userTenant = user.user_metadata?.tenant_id as string
+  const role       = user.app_metadata?.role as string
+  const userTenant = user.app_metadata?.tenant_id as string
 
   const { data: existing } = await supabase
     .from('collection_sources').select('tenant_id').eq('source_id', id).maybeSingle()
@@ -112,8 +112,8 @@ export async function DELETE(_req: Request, { params }: Params) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role       = user.user_metadata?.role as string
-  const userTenant = user.user_metadata?.tenant_id as string
+  const role       = user.app_metadata?.role as string
+  const userTenant = user.app_metadata?.tenant_id as string
 
   const { data: existing } = await supabase
     .from('collection_sources').select('tenant_id').eq('source_id', id).maybeSingle()

@@ -15,7 +15,7 @@ export async function GET() {
 
   // status/reject_reason/notes는 관리 목적 정보라 center/admin에게만 반환한다.
   // (다른 기관 목록 조회 용도로는 tenant_id/name 등 공개 컬럼이면 충분하다)
-  const role = authResult.user.user_metadata?.role
+  const role = authResult.user.app_metadata?.role
   const columns = isPrivilegedRole(role) ? PRIVILEGED_COLUMNS : PUBLIC_COLUMNS
 
   const { data } = await supabase.from('tenants').select(columns)
@@ -26,7 +26,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || !isPrivilegedRole(user.user_metadata?.role))
+  if (!user || !isPrivilegedRole(user.app_metadata?.role))
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
 
   const body: { tenant_id?: string; name?: string; gov_type?: string; sgg_cd?: string } = await req.json()

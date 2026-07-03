@@ -38,7 +38,7 @@ function rateLimitResponse(result: { allowed: boolean; remaining: number; resetA
 async function requireCenter() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user || !isPrivilegedRole(user.user_metadata?.role)) return null
+  if (!user || !isPrivilegedRole(user.app_metadata?.role)) return null
   return user
 }
 
@@ -69,8 +69,8 @@ export async function PATCH(
   if (getRes.ok) {
     const u = await getRes.json() as Record<string, unknown>
     before = {
-      role: (u.user_metadata as Record<string, unknown>)?.role,
-      tenant_id: (u.user_metadata as Record<string, unknown>)?.tenant_id,
+      role: (u.app_metadata as Record<string, unknown>)?.role,
+      tenant_id: (u.app_metadata as Record<string, unknown>)?.tenant_id,
       banned_until: u.banned_until,
     }
   }
@@ -79,7 +79,7 @@ export async function PATCH(
   if (body.role !== undefined)      meta.role      = body.role
   if (body.tenant_id !== undefined) meta.tenant_id = body.tenant_id
 
-  const payload: Record<string, unknown> = { user_metadata: meta }
+  const payload: Record<string, unknown> = { app_metadata: meta }
   if (body.banned_until !== undefined) {
     payload.banned_until = body.banned_until
   }
@@ -138,8 +138,8 @@ export async function DELETE(
     const u = await getRes.json() as Record<string, unknown>
     before = {
       email: u.email,
-      role: (u.user_metadata as Record<string, unknown>)?.role,
-      tenant_id: (u.user_metadata as Record<string, unknown>)?.tenant_id,
+      role: (u.app_metadata as Record<string, unknown>)?.role,
+      tenant_id: (u.app_metadata as Record<string, unknown>)?.tenant_id,
     }
   }
 

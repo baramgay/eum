@@ -11,8 +11,8 @@ export async function DELETE(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
 
-  const tenantId = user.user_metadata?.tenant_id as string | undefined
-  const role     = user.user_metadata?.role as string | undefined
+  const tenantId = user.app_metadata?.tenant_id as string | undefined
+  const role     = user.app_metadata?.role as string | undefined
 
   const q = supabase.from('anonymous_data_cases').delete().eq('case_id', id)
   const { error } = isPrivilegedRole(role) ? await q : await q.eq('tenant_id', tenantId ?? '')

@@ -12,8 +12,8 @@ export async function GET(req: Request) {
   const logId = searchParams.get('log_id')
   if (!logId) return NextResponse.json({ error: 'log_id가 필요합니다' }, { status: 400 })
 
-  const role       = user.user_metadata?.role as string
-  const userTenant = user.user_metadata?.tenant_id as string
+  const role       = user.app_metadata?.role as string
+  const userTenant = user.app_metadata?.tenant_id as string
 
   const { data: log } = await supabase
     .from('collection_logs')

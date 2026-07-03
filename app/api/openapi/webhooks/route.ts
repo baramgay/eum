@@ -21,8 +21,8 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role     = user.user_metadata?.role as string
-  const tenantId = user.user_metadata?.tenant_id as string
+  const role     = user.app_metadata?.role as string
+  const tenantId = user.app_metadata?.tenant_id as string
 
   let query = supabase
     .from('webhooks')
@@ -44,8 +44,8 @@ export async function POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
-  const role     = user.user_metadata?.role as string
-  const tenantId = user.user_metadata?.tenant_id as string
+  const role     = user.app_metadata?.role as string
+  const tenantId = user.app_metadata?.tenant_id as string
 
   const body: {
     url?: string

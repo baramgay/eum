@@ -40,9 +40,9 @@ describe('notifications', () => {
     listUsersMock.mockResolvedValue({
       data: {
         users: [
-          { id: 'u1', user_metadata: { tenant_id: 't1' } },
-          { id: 'u2', user_metadata: { tenant_id: 't1' } },
-          { id: 'u3', user_metadata: { tenant_id: 't2' } },
+          { id: 'u1', app_metadata: { tenant_id: 't1' } },
+          { id: 'u2', app_metadata: { tenant_id: 't1' } },
+          { id: 'u3', app_metadata: { tenant_id: 't2' } },
         ],
       },
       error: null,

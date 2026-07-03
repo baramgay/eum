@@ -110,8 +110,8 @@ export async function getTenantContactEmail(
       },
     )
     if (!res.ok) return null
-    const data = await res.json() as { users?: Array<{ email?: string; user_metadata?: { tenant_id?: string } }> }
-    const match = (data.users ?? []).find(u => u.user_metadata?.tenant_id === tenantId)
+    const data = await res.json() as { users?: Array<{ email?: string; app_metadata?: { tenant_id?: string } }> }
+    const match = (data.users ?? []).find(u => u.app_metadata?.tenant_id === tenantId)
     return match?.email ?? null
   } catch {
     return null

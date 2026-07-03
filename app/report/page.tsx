@@ -10,10 +10,10 @@ export default async function ReportPage() {
   if (!user) redirect('/login')
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      <Header userEmail={user.email} role={user.user_metadata?.role} />
+      <Header userEmail={user.email} role={user.app_metadata?.role} />
       <main className="max-w-5xl mx-auto px-4 py-6">
         <Suspense>
-          <ReportClient role={user.user_metadata?.role} />
+          <ReportClient role={user.app_metadata?.role} />
         </Suspense>
       </main>
     </div>

@@ -17,7 +17,7 @@ function buildClient(role: string | undefined) {
   const client = {
     auth: {
       getUser: jest.fn().mockResolvedValue({
-        data: { user: { id: 'u1', user_metadata: { role } } },
+        data: { user: { id: 'u1', app_metadata: { role } } },
       }),
     },
     from: jest.fn().mockReturnValue({

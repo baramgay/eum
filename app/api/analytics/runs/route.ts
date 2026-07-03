@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
 
-  const tenantId = (user.user_metadata?.tenant_id as string | undefined) ?? 'center'
+  const tenantId = (user.app_metadata?.tenant_id as string | undefined) ?? 'center'
   const body = await req.json() as {
     analysis_type: string
     dataset_label: string
@@ -34,8 +34,8 @@ export async function GET(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json([])
 
-  const role     = (user.user_metadata?.role as string | undefined) ?? ''
-  const tenantId = (user.user_metadata?.tenant_id as string | undefined) ?? ''
+  const role     = (user.app_metadata?.role as string | undefined) ?? ''
+  const tenantId = (user.app_metadata?.tenant_id as string | undefined) ?? ''
   const limit    = Math.min(Number(new URL(req.url).searchParams.get('limit') ?? '5'), 20)
 
   let query = supabase

@@ -6,7 +6,7 @@ export async function GET() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
-  if (!isPrivilegedRole(user.user_metadata?.role))
+  if (!isPrivilegedRole(user.app_metadata?.role))
     return NextResponse.json({ error: '센터 권한 필요' }, { status: 403 })
 
   const [

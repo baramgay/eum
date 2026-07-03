@@ -10,8 +10,8 @@ export default async function ManualPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      <Header userEmail={user.email} role={user.user_metadata?.role} />
-      <ManualClient role={user.user_metadata?.role ?? 'viewer'} />
+      <Header userEmail={user.email} role={user.app_metadata?.role} />
+      <ManualClient role={user.app_metadata?.role ?? 'viewer'} />
     </div>
   )
 }

@@ -28,7 +28,7 @@ describe('requireUser', () => {
   })
 
   it('세션이 있으면 user를 그대로 반환한다', async () => {
-    const fakeUser = { id: 'u1', user_metadata: { role: 'agency' } }
+    const fakeUser = { id: 'u1', app_metadata: { role: 'agency' } }
     const supabase = { auth: { getUser: async () => ({ data: { user: fakeUser } }) } }
     const result = await requireUser(supabase)
     expect(result).toEqual({ ok: true, user: fakeUser })

@@ -64,7 +64,7 @@ jest.mock('@/lib/supabase/server', () => ({
           data: {
             user: {
               id: 'user-1',
-              user_metadata: { role: 'center' },
+              app_metadata: { role: 'center' },
             },
           },
         }),

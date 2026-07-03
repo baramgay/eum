@@ -17,7 +17,7 @@ function mockCenterUser() {
   return {
     auth: {
       getUser: jest.fn().mockResolvedValue({
-        data: { user: { id: 'center-1', email: 'center@eum.kr', user_metadata: { role: 'center' } } },
+        data: { user: { id: 'center-1', email: 'center@eum.kr', app_metadata: { role: 'center' } } },
       }),
     },
   }
@@ -27,7 +27,7 @@ function mockAgencyUser() {
   return {
     auth: {
       getUser: jest.fn().mockResolvedValue({
-        data: { user: { id: 'agency-1', email: 'agency@eum.kr', user_metadata: { role: 'agency' } } },
+        data: { user: { id: 'agency-1', email: 'agency@eum.kr', app_metadata: { role: 'agency' } } },
       }),
     },
   }
@@ -72,7 +72,7 @@ describe('/api/admin/users', () => {
       ;(createClient as jest.Mock).mockResolvedValue(mockCenterUser())
       fetchMock.mockResolvedValue({
         ok: true,
-        json: jest.fn().mockResolvedValue({ users: [{ id: 'u1', email: 'a@b.com', user_metadata: { role: 'agency' } }], total: 1 }),
+        json: jest.fn().mockResolvedValue({ users: [{ id: 'u1', email: 'a@b.com', app_metadata: { role: 'agency' } }], total: 1 }),
       } as unknown as Response)
 
       const res = await GET(new Request('http://localhost:3001/api/admin/users?page=1&per_page=10'))
@@ -118,7 +118,7 @@ describe('/api/admin/users', () => {
       expect(fetchMock).toHaveBeenCalled()
       const call = fetchMock.mock.calls[0] as [string, { method: string; body: string }]
       const sent = JSON.parse(call[1].body)
-      expect(sent.user_metadata).toEqual({ role: 'agency', tenant_id: 't1' })
+      expect(sent.app_metadata).toEqual({ role: 'agency', tenant_id: 't1' })
     })
   })
 })

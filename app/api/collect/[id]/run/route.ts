@@ -20,8 +20,8 @@ export async function POST(req: Request, { params }: Params) {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
-    role     = user.user_metadata?.role as string
-    tenantId = user.user_metadata?.tenant_id as string
+    role     = user.app_metadata?.role as string
+    tenantId = user.app_metadata?.tenant_id as string
   }
 
   const svcClient = await createServiceClient()

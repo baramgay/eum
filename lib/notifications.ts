@@ -39,7 +39,7 @@ async function resolveUserIds(opts: CreateNotificationOptions): Promise<string[]
     if (error || !data) break
 
     for (const user of data.users) {
-      const meta = user.user_metadata ?? {}
+      const meta = user.app_metadata ?? {}
       if (opts.tenant_id && meta.tenant_id === opts.tenant_id) {
         ids.push(user.id)
       } else if (opts.role && meta.role === opts.role) {
@@ -59,7 +59,7 @@ async function resolveUserIds(opts: CreateNotificationOptions): Promise<string[]
       const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: MAX_PER_PAGE })
       if (error || !data) break
       for (const user of data.users) {
-        if (user.user_metadata?.role === 'center') ids.push(user.id)
+        if (user.app_metadata?.role === 'center') ids.push(user.id)
       }
       if (data.users.length < MAX_PER_PAGE) break
       page++

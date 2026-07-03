@@ -43,8 +43,8 @@ export async function PATCH(req: Request, { params }: Params) {
   if (existingErr) return jsonError(existingErr.message, 500)
   if (!existing) return jsonError('데이터셋을 찾을 수 없습니다', 404)
 
-  const role = user.user_metadata?.role as string | undefined
-  const tenantId = user.user_metadata?.tenant_id as string | undefined
+  const role = user.app_metadata?.role as string | undefined
+  const tenantId = user.app_metadata?.tenant_id as string | undefined
   if (!isPrivilegedRole(role) && existing.tenant_id !== tenantId) {
     return jsonError('접근 권한이 없습니다', 403)
   }
