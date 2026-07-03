@@ -3,6 +3,8 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { runCollection, calcNextRunAt } from '@/lib/collector'
 import type { CollectionJob } from '@/lib/collector'
 import { safeCompare } from '@/lib/api/auth'
+import { logger } from '@/lib/logger'
+import * as Sentry from '@sentry/nextjs'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -62,10 +64,10 @@ export async function GET(req: NextRequest) {
 
   for (const outcome of settled) {
     if (outcome.status === 'rejected') {
-      // 개별 잡 실패는 전체 cron 실행을 중단하지 않음
+      // 개별 잡 실패는 전체 cron 실행을 중단하지 않음(collection_logs에도 별도 영속화됨)
       const reason = outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason)
 
-      console.error('[cron/collect] 개별 잡 실패:', reason)
+      logger.warn('collection job failed', { reason })
       continue
     }
 
@@ -96,7 +98,10 @@ export async function GET(req: NextRequest) {
         message: reason,
         collected_at: new Date().toISOString(),
       }).then(({ error }) => {
-        if (error) console.error('[cron/collect] 로그 저장 실패:', error.message)
+        if (error) {
+          logger.error('collection log persist failed', { error: error.message })
+          Sentry.captureException(new Error(`collection log persist failed: ${error.message}`))
+        }
       })
     }
   }

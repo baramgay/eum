@@ -1,4 +1,6 @@
 import { createServiceClient } from '@/lib/supabase/server'
+import { logger } from '@/lib/logger'
+import * as Sentry from '@sentry/nextjs'
 
 export type NotificationType =
   | 'submission_decision'
@@ -88,6 +90,9 @@ export async function createNotification(opts: CreateNotificationOptions): Promi
 
   const { error } = await supabase.from('notifications').insert(rows)
   if (error) {
-    console.error('[notification] 알림 생성 실패:', error.message)
+    logger.error('notification insert failed', { type: opts.type, error: error.message })
+    Sentry.captureException(new Error(`notification insert failed: ${error.message}`), {
+      extra: { type: opts.type, title: opts.title },
+    })
   }
 }

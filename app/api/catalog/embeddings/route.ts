@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
+import * as Sentry from '@sentry/nextjs'
 import { createClient } from '@/lib/supabase/server'
 import { getEmbedding } from '@/lib/ai/embeddings'
 import { isPrivilegedRole } from '@/lib/api/auth'
+import { logger } from '@/lib/logger'
 
 export const runtime = 'nodejs'
 
@@ -57,8 +59,10 @@ export async function POST(req: NextRequest) {
       .single()
 
     if (upsertErr) {
-
-      console.error('[embeddings] enqueue failed:', upsertErr.message)
+      logger.error('embedding job enqueue failed', { dataset_id: r.dataset_id, error: upsertErr.message })
+      Sentry.captureException(new Error(`embedding job enqueue failed: ${upsertErr.message}`), {
+        extra: { dataset_id: r.dataset_id },
+      })
       continue
     }
     if (upsert) jobs.push(upsert)

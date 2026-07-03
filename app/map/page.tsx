@@ -6,11 +6,12 @@ import { resolve } from 'path'
 import Header from '@/components/layout/Header'
 import FacilityMap from '@/components/map/FacilityMap'
 import ErrorBoundary from '@/components/common/ErrorBoundary'
+import type { Facility } from '@/components/map/MapInner'
 
-function loadSampleFacilities() {
+function loadSampleFacilities(): Partial<Facility>[] {
   try {
     const raw = readFileSync(resolve(process.cwd(), 'data/samples/public_facility.json'), 'utf8')
-    return JSON.parse(raw)
+    return JSON.parse(raw) as Partial<Facility>[]
   } catch {
     return []
   }
@@ -31,7 +32,7 @@ export default async function MapPage() {
   const merged = [...dbFacilities, ...sampleFacilities]
 
   const validFacilities = merged.filter(
-    (f: any) => typeof f.lat === 'number' && typeof f.lon === 'number'
+    (f): f is Facility => typeof f.lat === 'number' && typeof f.lon === 'number'
   )
 
   return (

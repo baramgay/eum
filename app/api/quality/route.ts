@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { runAll, getQualityHistory, getQualityCompare, getLatestResults } from '@/lib/quality'
 import { createNotification } from '@/lib/notifications'
-import { err } from '@/lib/api-response'
+import { jsonError } from '@/lib/api'
 import { safeCompare } from '@/lib/api/auth'
+import { logger } from '@/lib/logger'
+import * as Sentry from '@sentry/nextjs'
 
 /**
  * collection_logs 기준으로 준비성(readiness) 점수를 측정한다.
@@ -45,7 +47,7 @@ export async function GET(req: NextRequest) {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
-      return err('인증이 필요합니다', 401)
+      return jsonError('인증이 필요합니다', 401)
     }
 
     const { searchParams } = new URL(req.url)
@@ -59,7 +61,7 @@ export async function GET(req: NextRequest) {
 
     if (view === 'compare') {
       if (!datasetId) {
-        return err('dataset_id가 필요합니다', 400)
+        return jsonError('dataset_id가 필요합니다', 400)
       }
       const compare = await getQualityCompare(supabase, datasetId)
       return NextResponse.json(compare)
@@ -67,7 +69,7 @@ export async function GET(req: NextRequest) {
 
     if (view === 'readiness') {
       if (!datasetId) {
-        return err('dataset_id가 필요합니다', 400)
+        return jsonError('dataset_id가 필요합니다', 400)
       }
       const score = await measureReadiness(supabase, datasetId)
       return NextResponse.json({ dataset_id: datasetId, readiness: score })
@@ -83,8 +85,9 @@ export async function GET(req: NextRequest) {
     const results = await runAll(service)
     return NextResponse.json(results)
   } catch (e) {
-    console.error('[GET /api/quality]', e)
-    return err('품질 조회 중 오류가 발생했습니다', 500)
+    logger.error('quality GET failed', { error: e instanceof Error ? e.message : String(e) })
+    Sentry.captureException(e)
+    return jsonError('품질 조회 중 오류가 발생했습니다', 500)
   }
 }
 
@@ -100,7 +103,7 @@ export async function POST(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser()
 
     if (!isService && (!user || !['center', 'agency'].includes(user.user_metadata?.role))) {
-      return err('인증·권한이 필요합니다', 401)
+      return jsonError('인증·권한이 필요합니다', 401)
     }
 
     const service = await createServiceClient()
@@ -133,7 +136,8 @@ export async function POST(req: NextRequest) {
       ran_at: new Date().toISOString(),
     })
   } catch (e) {
-    console.error('[POST /api/quality]', e)
-    return err('품질 진단 중 오류가 발생했습니다', 500)
+    logger.error('quality POST failed', { error: e instanceof Error ? e.message : String(e) })
+    Sentry.captureException(e)
+    return jsonError('품질 진단 중 오류가 발생했습니다', 500)
   }
 }

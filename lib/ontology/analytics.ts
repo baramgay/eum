@@ -48,6 +48,6 @@ export function runAnalytics(
     case 'anomaly':
       return { type: 'anomaly', results: detectAnomalies(nodes, edges) }
     default:
-      throw new Error(`지원하지 않는 분석 유형입니다: ${(payload as any).type}`)
+      throw new Error(`지원하지 않는 분석 유형입니다: ${(payload as { type?: unknown }).type}`)
   }
 }

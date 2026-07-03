@@ -2168,18 +2168,87 @@ npm run lint</code></pre>
     <code>SET ROLE</code> 기반으로 실제 실행해 검증
   </div>
 
+  <h3>8-3차 — 추가 개선 및 검증 (2026-07-03, 이어서 진행)</h3>
+  <p>사용자 요청으로 남은 후속 조치를 마저 처리하고 삭제 승인이 필요했던 파일을 정리했다.</p>
+
+  <div class="finding p1">
+    <div class="title"><span class="badge p1">P1</span> <code>GET /api/tenants</code> — 실제 교차 기관 노출 지점을 특정해 수정</div>
+    <p>
+      <b>재조사 결과:</b> 이전 세션에서 "행 단위 재설계가 필요하다"고 넓게 적어뒀던 항목을 실제 호출부 기준으로 추적한 결과,
+      앱 내에서 <code>reject_reason</code>/<code>notes</code>를 <code>select('*')</code>로 반환하는 지점은 <code>GET /api/tenants</code> 단 한 곳이었다
+      (<code>components/admin/AdminClient.tsx</code>가 새로고침 시 호출). 이 라우트는 role 제한이 없어 agency·viewer 등 어떤 인증 사용자든
+      직접 호출하면 전체 기관의 반려 사유·비고를 받을 수 있었다. 반면 <code>GET /api/tenants/[id]</code>는 이미 안전한 컬럼만,
+      <code>PATCH</code>는 이미 center/admin 전용이었다.
+    </p>
+    <p><b>수정:</b> <code>GET /api/tenants</code>가 호출자 역할에 따라 컬럼을 분기하도록 변경 — center/admin은 status/reject_reason/notes 포함
+      전체 컬럼, 그 외 역할은 tenant_id/name/gov_type/sgg_cd/onboarded만 반환한다. <code>ReportClient.tsx</code>·<code>UserManagement.tsx</code> 등
+      다른 소비처는 애초에 기관명 드롭다운 용도라 안전한 컬럼만으로 충분해 영향이 없다. 4개 역할(center/admin/agency/viewer) 조합의
+      회귀 테스트를 추가했다(<code>__tests__/api/tenants.test.ts</code>).</p>
+    <p><b>남은 잔여 위험:</b> 이 수정은 앱 경로를 통한 접근을 막지만, 인증된 사용자가 자신의 Supabase 세션 JWT로 PostgREST에
+      직접 <code>/rest/v1/tenants?select=*</code>를 호출하는 경로까지는 막지 못한다(행 단위 RLS는 여전히 <code>USING(true)</code>).
+      완전한 차단에는 뷰 기반 재설계가 필요하며 이는 스키마 변경이라 이번에도 보류했다.</p>
+  </div>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> <code>app/admin/page.tsx</code> — 존재하지 않는 컬럼 참조로 관리자 페이지 초기 목록이 항상 비어 있던 버그</div>
+    <p><b>문제:</b> 서버 컴포넌트가 <code>select('tenant_id, name, gov_type, sgg_cd, onboarded, status, created_at')</code>를 호출했는데
+      <code>tenants</code> 테이블에는 애초에 <code>created_at</code> 컬럼이 없다. PostgREST가 이를 오류로 반환해 <code>data</code>가 항상
+      비게 되고, <code>initialTenants={tenants ?? []}</code>가 항상 빈 배열이었다 — 클라이언트의 <code>fetch('/api/tenants')</code>가
+      마운트 후 다시 채워주긴 하지만, 그 사이 빈 목록이 플래시된다. 같은 파일의 역할 검사도 <code>role !== 'center'</code>만 확인해
+      admin 계정을 차단하고 있었다.</p>
+    <p><b>수정:</b> 존재하지 않는 <code>created_at</code>을 제거하고 <code>AdminClient</code>가 실제로 렌더링하는
+      <code>reject_reason, notes</code>로 교체, 역할 검사를 <code>isPrivilegedRole()</code>로 통일했다.</p>
+  </div>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> API 라우트 <code>console.error</code> → <code>logger</code>/Sentry 통일</div>
+    <p><code>catalog/embeddings</code>·<code>cron/collect</code>·<code>cron/quality</code>·<code>ontology/demo-graph</code>·<code>quality</code>
+      라우트와 <code>lib/notifications.ts</code>의 <code>console.error</code> 호출 7곳을 <code>lib/logger.ts</code>(구조화 로그) +
+      <code>Sentry.captureException</code>(내부 예외만; 재시도 대상인 개별 수집 잡 실패 등 이미 DB에 기록되는 예상된 실패는
+      <code>logger.warn</code>만 적용해 Sentry 노이즈를 늘리지 않았다)으로 교체했다.</p>
+  </div>
+
+  <div class="finding p2">
+    <div class="title"><span class="badge p2">P2</span> <code>lib/api-response.ts</code> 제거 — 채택되지 않은 중복 표준화 시도 정리</div>
+    <p><b>조사 결과:</b> <code>ok()</code>는 코드베이스 어디에서도 호출되지 않았고, <code>err()</code>도 <code>quality/route.ts</code> 한 곳뿐이었다.
+      반면 동일 목적의 <code>lib/api.ts</code>(<code>jsonOk</code>/<code>jsonError</code>)는 이미 7개 라우트에서 쓰이고 있었고, 응답 형태도
+      나머지 100여 개 라우트의 관례(성공은 원본 데이터, 실패는 <code>{error}</code> 최상위 필드)와 실제로 일치했다.
+      <code>quality/route.ts</code>를 <code>lib/api.ts</code>로 옮기고 <code>lib/api-response.ts</code>와 전용 테스트를 삭제했다.</p>
+  </div>
+
+  <div class="finding p3">
+    <div class="title"><span class="badge p3">P3</span> 불필요한 <code>as any</code>/<code>: any</code> 제거 (35건 → 21건, 나머지는 D3/canvas 정당한 예외)</div>
+    <p><code>lib/nlquery.ts</code>(8건)·<code>lib/evaluation.ts</code>(2건)의 <code>as any</code>는 실제로는 불필요했다 — 제거해도
+      <code>npx tsc --noEmit</code>이 그대로 통과했다(별도 Supabase 타입 생성 없이도 해결). <code>app/map/page.tsx</code>는
+      샘플 JSON 로더에 <code>Partial&lt;Facility&gt;[]</code> 타입과 타입가드를 추가했고, <code>lib/ontology/analytics.ts</code>의
+      exhaustive switch 기본 분기는 <code>(payload as { type?: unknown })</code>로 좁혀 안전하게 정리했다. 남은 21건은
+      D3 zoom/hierarchy/drag-behavior 제네릭과 Recharts formatter prop 타입으로, 이전 진단에서 이미 "정당한 예외"로 판단한 지점이라
+      그대로 두었다.</p>
+  </div>
+
+  <div class="finding p3">
+    <div class="title"><span class="badge p3">P3</span> <code>status.html.bak</code> 삭제 (사용자 확인 후 진행)</div>
+    <p>어디에서도 참조되지 않는 29KB 백업 파일을 삭제했다.</p>
+  </div>
+
+  <h3>8-3차 검증</h3>
+  <div class="evid">
+    npx tsc --noEmit ✅ (0 errors) · npm run lint ✅ (0 errors, 0 warnings) · npm test -- --silent ✅ (54 suites, 616 tests —
+    <code>lib/api-response.test.ts</code> 삭제로 감소, <code>__tests__/api/tenants.test.ts</code> 4건 신규 추가) ·
+    rm -rf .next &amp;&amp; npm run build ✅ (전체 라우트 컴파일 성공)
+  </div>
+
   <h3>후속 조치 필요 (여전히 미적용 — 팀 판단 또는 별도 세션 필요)</h3>
   <ul>
-    <li><b><code>tenants</code> 컬럼 재설계</b>: reject_reason/notes를 별도 테이블 또는 뷰로 분리해 기관 간 교차 노출을 행 단위로 완전히 차단.</li>
-    <li><b><code>connector_config</code> 복호화 연동</b>: 실제 수집 실행 코드와의 통합(Phase 9 로드맵).</li>
+    <li><b><code>tenants</code> 뷰 기반 재설계</b>: 앱 경로는 막았으나, 인증된 사용자가 PostgREST에 직접 접근하는 경로까지 막으려면
+      reject_reason/notes를 별도 테이블 또는 <code>security_invoker</code> 뷰로 분리하는 스키마 변경이 필요하다.</li>
+    <li><b><code>connector_config</code> 복호화 연동</b>: 실제 수집 실행 코드와의 통합(Phase 9 로드맵, 별도 기능 구현 필요).</li>
     <li><b>CSP <code>unsafe-inline</code>/<code>unsafe-eval</code> 제거</b>: Phase 10 로드맵에 이미 명시된 nonce 기반 CSP 전환.</li>
-    <li><b>console.error → Sentry/logger 통일</b>: API 라우트 다수의 <code>catch</code> 블록이 구조화 로깅을 거치지 않는다.</li>
-    <li><b><code>lib/api-response.ts</code> 전면 적용 또는 제거</b>: 108개 라우트 중 소수만 사용 중인 표준화 시도.</li>
-    <li><b>Supabase 타입 생성</b>: <code>supabase gen types typescript</code> 미도입.</li>
-    <li><b>공통 <code>requireUser()</code> 전면 도입</b>: 이번에 4개 라우트에 시범 적용했고, 나머지 ~90개 라우트로 확대하는 것은 별도 리팩터로 남겨둔다.</li>
+    <li><b>Supabase 타입 생성</b>: <code>supabase gen types typescript</code> 미도입(단, 이번 확인 결과 <code>as any</code> 대부분은
+      타입 생성 없이도 제거 가능했다 — 남은 필요성은 실제로 낮아졌다).</li>
+    <li><b>공통 <code>requireUser()</code> 전면 도입</b>: 5개 라우트에 시범 적용했고, 나머지 ~85개 라우트로 확대하는 것은 별도 리팩터로 남겨둔다.</li>
     <li><b>대시보드 집계 API의 교차 테넌트 노출</b>: 팀 판단 필요(의도된 동작일 가능성 높음).</li>
     <li><b>ESLint <code>react-hooks</code> 신규 규칙 선별 재검토</b>, <b>대형 파일 분리</b>: 별도 리팩터 세션 권장.</li>
-    <li><b><code>status.html.bak</code> 정리</b>: 삭제 여부 확인 필요.</li>
   </ul>
 
   <div class="note">

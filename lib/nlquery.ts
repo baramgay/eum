@@ -242,7 +242,7 @@ export async function answer(
       .from('gold_settlement_index')
       .select('sigun,gov_type,rank,settlement_score,youth_pop_2025,youth_net_migration,income_monthly,living_index')
       .order('rank', { ascending: true })
-    if (sigun) q0 = (q0 as any).eq('sigun', sigun)
+    if (sigun) q0 = q0.eq('sigun', sigun)
     const { data: raw } = await q0
     const rows = (raw ?? []).map(r => ({
       sigun: r.sigun,
@@ -268,7 +268,7 @@ export async function answer(
   // 의도 3을 먼저 — 구체 키워드(청년센터·도서관)가 포괄 키워드(청년)보다 우선
   if (hasKeyword(effectiveQl, ['시설', '공공시설', '복지시설', '문화시설', '청년센터', '도서관', '체육관', '복지관', '인프라', '문화센터', '청년공간'])) {
     let q3 = supabase.from('gold_public_facility').select('sigun,ftype')
-    if (sigun) q3 = (q3 as any).eq(sggCd ? 'sgg_cd' : 'sigun', sggCd ?? sigun)
+    if (sigun) q3 = q3.eq(sggCd ? 'sgg_cd' : 'sigun', sggCd ?? sigun)
     const { data: raw } = await q3
 
     const grouped: Record<string, Record<string, number>> = {}
@@ -297,8 +297,8 @@ export async function answer(
     const yr = yrD?.[0]?.year
 
     let q1 = supabase.from('gold_youth_population').select('sigun,population,inflow,outflow')
-    if (yr)    q1 = (q1 as any).eq('year', yr)
-    if (sigun) q1 = (q1 as any).eq(sggCd ? 'sgg_cd' : 'sigun', sggCd ?? sigun)
+    if (yr)    q1 = q1.eq('year', yr)
+    if (sigun) q1 = q1.eq(sggCd ? 'sgg_cd' : 'sigun', sggCd ?? sigun)
     const { data: raw } = await q1
 
     const grouped: Record<string, { 청년인구: number; 유입: number; 유출: number; 순이동: number }> = {}
@@ -335,9 +335,9 @@ export async function answer(
     // 제조업 특화 쿼리
     const isMfg = ['제조업', '공장', '제조'].some(k => effectiveQl.includes(k))
     let q2 = supabase.from('gold_business').select('sigun,industry,biz_count,employees')
-    if (yr)    q2 = (q2 as any).eq('year', yr)
-    if (sigun) q2 = (q2 as any).eq(sggCd ? 'sgg_cd' : 'sigun', sggCd ?? sigun)
-    if (isMfg) q2 = (q2 as any).ilike('industry', '%제조%')
+    if (yr)    q2 = q2.eq('year', yr)
+    if (sigun) q2 = q2.eq(sggCd ? 'sgg_cd' : 'sigun', sggCd ?? sigun)
+    if (isMfg) q2 = q2.ilike('industry', '%제조%')
     const { data: raw } = await q2
 
     const grouped: Record<string, { 사업체수: number; 종사자수: number }> = {}
@@ -366,7 +366,7 @@ export async function answer(
       .from('gold_settlement_index')
       .select('sigun,income_monthly,credit_score_avg,loan_per_cap,card_3m_per_cap')
       .order('income_monthly', { ascending: false })
-    if (sigun) q4 = (q4 as any).eq('sigun', sigun)
+    if (sigun) q4 = q4.eq('sigun', sigun)
     const { data: raw } = await q4
     const rows = (raw ?? []).map(r => ({
       sigun: r.sigun,

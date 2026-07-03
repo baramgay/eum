@@ -4,6 +4,8 @@ import { runQuality } from '@/lib/quality'
 import { getNextRunAt } from '@/lib/cron'
 import { createNotification } from '@/lib/notifications'
 import { safeCompare } from '@/lib/api/auth'
+import { logger } from '@/lib/logger'
+import * as Sentry from '@sentry/nextjs'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
@@ -73,7 +75,10 @@ export async function GET(req: NextRequest) {
       const reason = err instanceof Error ? err.message : String(err)
       failures.push({ schedule_id: schedule.id, dataset_id: schedule.dataset_id, reason })
 
-      console.error('[cron/quality] 스케줄 실행 실패:', reason)
+      logger.error('quality schedule run failed', { schedule_id: schedule.id, dataset_id: schedule.dataset_id, reason })
+      Sentry.captureException(err instanceof Error ? err : new Error(reason), {
+        extra: { schedule_id: schedule.id, dataset_id: schedule.dataset_id },
+      })
     }
   }
 

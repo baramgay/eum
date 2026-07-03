@@ -245,7 +245,7 @@ export const QUALITATIVE_KEYS: Record<string, string> = {
 }
 
 async function sc(supabase: SupabaseClient, table: string, filter?: [string, boolean]) {
-  let q: any = supabase.from(table).select('*', { count: 'exact', head: true })
+  let q = supabase.from(table).select('*', { count: 'exact', head: true })
   if (filter) {
     q = q.eq(filter[0], filter[1])
   }
@@ -259,7 +259,7 @@ export async function computeIndicators(supabase: SupabaseClient, tenantId?: str
     : (table: string) => supabase.from(table).select('*', { count: 'exact', head: true })
 
   const scFiltered = async (table: string, col?: string, val?: boolean) => {
-    let q: any = filter(table)
+    let q = filter(table)
     if (col !== undefined) {
       q = q.eq(col, val)
     }
