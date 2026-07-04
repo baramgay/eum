@@ -50,6 +50,7 @@ import {
   buildTimeAxis,
   computeLineageLayout,
   bfsPath,
+  findParentSigun,
 } from '@/lib/ontology/layout-helpers'
 import GraphToolbar from './GraphToolbar'
 import MiniMap from './MiniMap'
@@ -58,6 +59,7 @@ import {
   baseNodeRadius,
 } from './hooks'
 import type { SimNode, SimLink } from './hooks'
+import { buildCollapsedView, bfsHopsFrom, parseCollapsedMemberCount } from '@/lib/ontology/graph-collapse'
 
 const DEFAULT_NODE_COLOR = '#94A3B8'
 const DEFAULT_EDGE_COLOR = '#CBD5E1'
@@ -212,6 +214,11 @@ export default function OntologyGraph({
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; node: SimNode } | null>(null)
   const [hoveredEdge, setHoveredEdge] = useState<{ rel: string; weight: number; x: number; y: number } | null>(null)
   const pinnedNodesRef = useRef<Set<string>>(new Set())
+  // 축약 뷰 — 기본은 전체 접힘(빈 집합), 더블클릭한 시군만 전개
+  const [expandedSiguns, setExpandedSiguns] = useState<Set<string>>(new Set())
+  // 에고 네트워크 모드 — 선택 노드 + N-hop만 표시
+  const [egoNodeId, setEgoNodeId] = useState<string | null>(null)
+  const [egoHops, setEgoHops] = useState(2)
 
   const allYears = useMemo(
     () =>
@@ -236,10 +243,39 @@ export default function OntologyGraph({
     [edges, displayNodeIds]
   )
 
+  // ── 축약 뷰: 미확장 시군은 메타노드로 접힘 ───────────────────────────────────
+  const { nodes: collapsedNodes, edges: collapsedEdges } = useMemo(
+    () => buildCollapsedView(displayNodes, displayEdges, expandedSiguns),
+    [displayNodes, displayEdges, expandedSiguns]
+  )
+
+  // ── 에고 네트워크 모드: 선택 노드 + N-hop만 노출 (축약 상태 무시하고 실제 구조로 전개) ──
+  const { nodes: viewNodes, edges: viewEdges } = useMemo(() => {
+    if (!egoNodeId) return { nodes: collapsedNodes, edges: collapsedEdges }
+    const hops = bfsHopsFrom(egoNodeId, displayEdges, egoHops)
+    if (!hops.has(egoNodeId)) return { nodes: collapsedNodes, edges: collapsedEdges }
+    const keepIds = new Set(hops.keys())
+    const egoNodes = displayNodes.filter(n => keepIds.has(n.obj_id))
+    const egoEdges = displayEdges.filter(e => keepIds.has(e.src) && keepIds.has(e.dst))
+    return { nodes: egoNodes, edges: egoEdges }
+  }, [egoNodeId, egoHops, collapsedNodes, collapsedEdges, displayNodes, displayEdges])
+
+  // ── 검색으로 선택된 노드가 미확장 시군에 숨어 있으면 자동 전개 (fly-to 대상 확보) ──
+  useEffect(() => {
+    if (!selectedId) return
+    if (viewNodes.some(n => n.obj_id === selectedId)) return
+    const target = displayNodes.find(n => n.obj_id === selectedId)
+    if (!target || target.obj_type === '시군') return
+    const parent = findParentSigun(selectedId, displayEdges)
+    if (parent && !expandedSiguns.has(parent)) {
+      setExpandedSiguns(prev => new Set(prev).add(parent))
+    }
+  }, [selectedId, viewNodes, displayNodes, displayEdges, expandedSiguns])
+
   // ── Graph state (non-SVG parts only) ────────────────────────────────────────
   const state = useGraphState({
-    nodes: displayNodes,
-    edges: displayEdges,
+    nodes: viewNodes,
+    edges: viewEdges,
     width: widthProp,
     height: heightProp,
     selectedId,
@@ -277,7 +313,6 @@ export default function OntologyGraph({
     togglePhysics,
     toggleFullscreen,
     handleLayoutChange,
-    handleToolbarSelect,
     runWorkerLayout,
     onSelect: onSelectProp,
     width,
@@ -608,6 +643,24 @@ export default function OntologyGraph({
         ctx.restore()
       }
 
+      // Collapsed 시군 meta-node — member count badge
+      const memberCount = n.obj_type === '시군' ? parseCollapsedMemberCount(n.props ?? '') : 0
+      if (memberCount > 0) {
+        ctx.save()
+        ctx.globalAlpha = nodeOpacity
+        ctx.fillStyle = ACCENT_COLOR
+        ctx.beginPath()
+        ctx.arc(nx + r * 0.7, ny + r * 0.7, 7, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#fff'
+        ctx.font = 'bold 8px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(String(memberCount), nx + r * 0.7, ny + r * 0.7)
+        ctx.textBaseline = 'alphabetic'
+        ctx.restore()
+      }
+
       // Main circle
       ctx.beginPath()
       ctx.arc(nx, ny, r, 0, Math.PI * 2)
@@ -888,7 +941,7 @@ export default function OntologyGraph({
 
   // ── Main effect: setup simulation + canvas events ────────────────────────────
   useEffect(() => {
-    if (!canvasRef.current || displayNodes.length === 0) return
+    if (!canvasRef.current || viewNodes.length === 0) return
     let cancelled = false
 
     async function init() {
@@ -897,13 +950,13 @@ export default function OntologyGraph({
       const canvas = canvasRef.current!
 
       // Build sim data
-      const simNodes: SimNode[] = displayNodes.map(n => ({
+      const simNodes: SimNode[] = viewNodes.map(n => ({
         ...n,
         degree: degrees.get(n.obj_id) ?? 0,
       }))
       const nodeMap = new Map(simNodes.map(n => [n.obj_id, n]))
 
-      const simLinks: SimLink[] = displayEdges
+      const simLinks: SimLink[] = viewEdges
         .filter(e => activeRels.has(e.rel) && nodeMap.has(e.src) && nodeMap.has(e.dst))
         .map(e => ({ source: e.src, target: e.dst, rel: e.rel, weight: e.weight }))
 
@@ -940,7 +993,7 @@ export default function OntologyGraph({
 
       // Parallel edge detection
       const edgePairSet = new Set<string>()
-      displayEdges.forEach(e => {
+      viewEdges.forEach(e => {
         const key = [e.src, e.dst].sort().join('|')
         edgePairSet.add(key)
       })
@@ -948,7 +1001,7 @@ export default function OntologyGraph({
 
       let effectiveLayout = layout
 
-      if ((layout === 'geo' || layout === 'time') && !supportsLayout(layout, displayNodes)) {
+      if ((layout === 'geo' || layout === 'time') && !supportsLayout(layout, viewNodes)) {
         console.warn(
           `[OntologyGraph] layout '${layout}' requires ${layout === 'geo' ? 'lat/lng props' : 'year props'}, falling back to force`
         )
@@ -1060,7 +1113,7 @@ export default function OntologyGraph({
             setHighlightPath(new Set([node.obj_id]))
             setHighlightPathEdges(new Set())
           } else {
-            const path = bfsPath(pathStart, node.obj_id, displayEdges)
+            const path = bfsPath(pathStart, node.obj_id, viewEdges)
             if (path) {
               setHighlightPath(new Set(path))
               const edgeKeys = new Set<string>()
@@ -1092,7 +1145,12 @@ export default function OntologyGraph({
       function onDblClick(e: MouseEvent) {
         const rect = canvas.getBoundingClientRect()
         const node = getNodeAt(e.clientX - rect.left, e.clientY - rect.top)
-        if (node) onDoubleClick?.({ ...node })
+        if (!node) return
+        if (node.obj_type === '시군' && !expandedSiguns.has(node.obj_id)) {
+          setExpandedSiguns(prev => new Set(prev).add(node.obj_id))
+          return
+        }
+        onDoubleClick?.({ ...node })
       }
 
       function onMouseLeave() {
@@ -1214,8 +1272,8 @@ export default function OntologyGraph({
     // paused intentionally excluded — handled by togglePhysics
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    displayNodes,
-    displayEdges,
+    viewNodes,
+    viewEdges,
     width,
     height,
     activeRels,
@@ -1262,8 +1320,6 @@ export default function OntologyGraph({
         onToggleRelLabels={() => setShowRelLabels(p => !p)}
         onToggleRel={toggleRel}
         nodes={displayNodes}
-        selectedNodeId={selected?.obj_id ?? null}
-        onSelectNode={handleToolbarSelect}
         years={allYears}
         yearFilter={yearFilter}
         onYearChange={setYearFilter}
@@ -1314,7 +1370,7 @@ export default function OntologyGraph({
 
         {/* Stats */}
         <div className="absolute bottom-3 left-3 bg-black/60 text-white text-[10px] rounded-lg px-2.5 py-1.5 z-10 space-y-0.5">
-          <div>노드 {displayNodes.length}개 · 엣지 {displayEdges.length}개</div>
+          <div>노드 {viewNodes.length}개 · 엣지 {viewEdges.length}개</div>
           {layout && <div>레이아웃: {layout}</div>}
           {state.workerLoading && <div>Worker 레이아웃 계산 중...</div>}
           {selected && <div>선택: {selected.label}</div>}
@@ -1338,7 +1394,7 @@ export default function OntologyGraph({
           ref={canvasRef}
           data-testid="ontology-graph-canvas"
           role="img"
-          aria-label={`온톨로지 그래프, 노드 ${displayNodes.length}개, 엣지 ${displayEdges.length}개${selected ? `, 선택된 노드 ${selected.label}` : ''}`}
+          aria-label={`온톨로지 그래프, 노드 ${viewNodes.length}개, 엣지 ${viewEdges.length}개${selected ? `, 선택된 노드 ${selected.label}` : ''}`}
           className="w-full h-full cursor-grab active:cursor-grabbing"
           style={{ display: 'block' }}
         />
@@ -1347,6 +1403,22 @@ export default function OntologyGraph({
         {pathStart && (
           <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 bg-blue-600/90 text-white text-xs px-3 py-1 rounded-full shadow-lg pointer-events-none">
             Shift+클릭으로 경로 탐색 종점 선택
+          </div>
+        )}
+
+        {/* 에고 네트워크 모드 배너 */}
+        {egoNodeId && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-indigo-600/95 text-white text-xs px-3 py-1.5 rounded-full shadow-lg flex items-center gap-2">
+            <span>
+              {displayNodes.find(n => n.obj_id === egoNodeId)?.label ?? egoNodeId} 중심 보기
+            </span>
+            <button
+              type="button"
+              onClick={() => setEgoNodeId(null)}
+              className="underline underline-offset-2 hover:text-indigo-100"
+            >
+              전체 보기로 돌아가기
+            </button>
           </div>
         )}
 
@@ -1427,6 +1499,11 @@ export default function OntologyGraph({
                 onClick: () => focusNode(contextMenu.node.obj_id),
               },
               {
+                label: '이 노드만 보기',
+                icon: '◈',
+                onClick: () => setEgoNodeId(contextMenu.node.obj_id),
+              },
+              {
                 label: '경로 시작점 설정',
                 icon: '→',
                 onClick: () => {
@@ -1468,8 +1545,8 @@ export default function OntologyGraph({
         {showMap && (
           <div className="absolute bottom-14 left-3 z-20 rounded-xl overflow-hidden shadow-xl w-80 h-72 border border-gray-200 dark:border-white/10 bg-white dark:bg-gray-900">
             <KakaoOntologyMap
-              nodes={displayNodes}
-              links={displayEdges}
+              nodes={viewNodes}
+              links={viewEdges}
               selectedId={selected?.obj_id ?? null}
               onSelect={node => {
                 setSelected(node ? { ...node } : null)
@@ -1480,7 +1557,7 @@ export default function OntologyGraph({
           </div>
         )}
 
-        {displayNodes.length === 0 && (
+        {viewNodes.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center text-gray-400 dark:text-gray-500 text-sm">
             온톨로지를 먼저 재구축하세요 (우측 상단 버튼)
           </div>
@@ -1488,11 +1565,11 @@ export default function OntologyGraph({
       </div>
 
       {/* 키보드 접근 가능한 노드/범례 목록 */}
-      {displayNodes.length > 0 && (
+      {viewNodes.length > 0 && (
         <details className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-3 text-sm group">
           <summary className="cursor-pointer font-medium text-gray-700 dark:text-gray-300 flex items-center gap-2">
             <span>그래프 범례 및 노드 목록</span>
-            <span className="text-xs text-gray-400 dark:text-gray-300">(노드 {displayNodes.length}개)</span>
+            <span className="text-xs text-gray-400 dark:text-gray-300">(노드 {viewNodes.length}개)</span>
           </summary>
           <div className="mt-3 space-y-4 max-h-72 overflow-y-auto">
             <div>
@@ -1509,7 +1586,7 @@ export default function OntologyGraph({
             <div>
               <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">노드 목록 (처음 50개)</p>
               <ul className="space-y-1" aria-label="온톨로지 노드 목록">
-                {displayNodes.slice(0, 50).map(n => (
+                {viewNodes.slice(0, 50).map(n => (
                   <li key={n.obj_id}>
                     <button
                       type="button"
@@ -1529,9 +1606,9 @@ export default function OntologyGraph({
                   </li>
                 ))}
               </ul>
-              {displayNodes.length > 50 && (
+              {viewNodes.length > 50 && (
                 <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-2">
-                  외 {displayNodes.length - 50}개 노드가 더 있습니다.
+                  외 {viewNodes.length - 50}개 노드가 더 있습니다.
                 </p>
               )}
             </div>

@@ -3,6 +3,7 @@
 import { Network } from 'lucide-react'
 import { Card, EmptyState, Skeleton } from '@/components/ui'
 import OntologyGraph from '../OntologyGraph'
+import GraphSearchBar from '../GraphSearchBar'
 import DetailPanel from '../panels/DetailPanel'
 import NodeKpiPanel from '../NodeKpiPanel'
 import type { OntologyGraphData, GraphLayoutType, AnalyticsResult } from '@/lib/ontology/types'
@@ -100,19 +101,26 @@ export default function GraphTab({
             />
           </div>
         ) : (
-          <OntologyGraph
-            nodes={graph.nodes}
-            edges={graph.edges ?? []}
-            width={900}
-            height={600}
-            selectedId={selectedNode?.obj_id ?? null}
-            onSelect={onSelectNode}
-            onDoubleClick={onAiQuery}
-            layout={layout}
-            onLayoutChange={onLayoutChange}
-            relationFilter={activeRels}
-            analysisResult={analyticsResult}
-          />
+          <>
+            <GraphSearchBar
+              nodes={graph.nodes}
+              selectedNodeId={selectedNode?.obj_id ?? null}
+              onSelectNode={onSelectNode}
+            />
+            <OntologyGraph
+              nodes={graph.nodes}
+              edges={graph.edges ?? []}
+              width={900}
+              height={600}
+              selectedId={selectedNode?.obj_id ?? null}
+              onSelect={onSelectNode}
+              onDoubleClick={onAiQuery}
+              layout={layout}
+              onLayoutChange={onLayoutChange}
+              relationFilter={activeRels}
+              analysisResult={analyticsResult}
+            />
+          </>
         )}
       </div>
       <div className="lg:col-span-1 min-w-0 space-y-4">

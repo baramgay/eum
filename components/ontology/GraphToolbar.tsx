@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   RotateCcw,
   Pause,
@@ -13,8 +13,6 @@ import {
   ZoomOut,
   RefreshCw,
   LayoutTemplate,
-  Search,
-  X,
   Map,
   HelpCircle,
 } from 'lucide-react'
@@ -46,8 +44,6 @@ export interface GraphToolbarProps {
   onToggleRelLabels: () => void
   onToggleRel: (rel: string) => void
   nodes: OntologyNode[]
-  selectedNodeId?: string | null
-  onSelectNode: (node: OntologyNode) => void
   years?: number[]
   yearFilter?: number | null
   onYearChange?: (year: number | null) => void
@@ -92,19 +88,13 @@ export default function GraphToolbar({
   onToggleRelLabels,
   onToggleRel,
   nodes,
-  selectedNodeId,
-  onSelectNode,
   years = [],
   yearFilter,
   onYearChange,
   showMap = false,
   onToggleMap,
 }: GraphToolbarProps) {
-  const [searchTerm, setSearchTerm] = useState('')
-  const [isOpen, setIsOpen] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const wrapRef = useRef<HTMLDivElement>(null)
   const helpRef = useRef<HTMLDivElement>(null)
 
   const geoNodeCount = useMemo(
@@ -112,23 +102,8 @@ export default function GraphToolbar({
     [nodes]
   )
 
-  const suggestions = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase()
-    if (!q) return []
-    return nodes
-      .filter(n =>
-        n.label.toLowerCase().includes(q) ||
-        n.obj_type.toLowerCase().includes(q) ||
-        n.obj_id.toLowerCase().includes(q)
-      )
-      .slice(0, 8)
-  }, [nodes, searchTerm])
-
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setIsOpen(false)
-      }
       if (helpRef.current && !helpRef.current.contains(e.target as Node)) {
         setShowHelp(false)
       }
@@ -137,83 +112,9 @@ export default function GraphToolbar({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  const handleSelect = useCallback((node: OntologyNode) => {
-    setSearchTerm('')
-    setIsOpen(false)
-    onSelectNode(node)
-  }, [onSelectNode])
-
-  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && suggestions.length > 0) {
-      e.preventDefault()
-      handleSelect(suggestions[0])
-    } else if (e.key === 'Escape') {
-      setIsOpen(false)
-      inputRef.current?.blur()
-    }
-  }, [suggestions, handleSelect])
-
   return (
     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
       <div className="flex items-center gap-2 flex-wrap">
-        <div ref={wrapRef} className="relative">
-          <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 dark:text-gray-300" />
-          <Input
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            value={searchTerm}
-            onChange={e => { setSearchTerm(e.target.value); setIsOpen(true) }}
-            onFocus={() => setIsOpen(true)}
-            onKeyDown={handleKeyDown}
-            placeholder="노드 검색..."
-            disabled={nodes.length === 0}
-            className="w-40 pl-7 pr-7 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-gray-900 disabled:bg-gray-100 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-500"
-            aria-label="그래프 노드 검색"
-            aria-expanded={isOpen}
-            aria-controls={isOpen ? 'graph-toolbar-search-list' : undefined}
-            aria-autocomplete="list"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => { setSearchTerm(''); setIsOpen(false); inputRef.current?.focus() }}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-300 hover:text-gray-600 dark:hover:text-gray-400 transition-colors duration-150"
-              aria-label="검색어 지우기"
-              title="검색어 지우기"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
-          {isOpen && searchTerm.trim() && (
-            <div
-              id="graph-toolbar-search-list"
-              className="absolute z-20 mt-1 w-56 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg max-h-60 overflow-y-auto"
-              role="listbox"
-            >
-              {suggestions.length > 0 ? (
-                suggestions.map(n => (
-                  <button
-                    key={n.obj_id}
-                    type="button"
-                    role="option"
-                    aria-selected={selectedNodeId === n.obj_id}
-                    onClick={() => handleSelect(n)}
-                    className={`w-full px-3 py-2 text-left text-sm flex items-center justify-between hover:bg-indigo-50 dark:hover:bg-indigo-900/20 ${
-                      selectedNodeId === n.obj_id ? 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300' : ''
-                    }`}
-                  >
-                    <span className="truncate pr-2">{n.label}</span>
-                    <span className="text-xs text-gray-400 dark:text-gray-300 flex-shrink-0">{n.obj_type}</span>
-                  </button>
-                ))
-              ) : (
-                <div className="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">검색 결과 없음</div>
-              )}
-            </div>
-          )}
-        </div>
-
         <span className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
           <LayoutTemplate className="w-3.5 h-3.5" /> 레이아웃
         </span>
