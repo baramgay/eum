@@ -63,34 +63,10 @@ const DEFAULT_NODE_COLOR = '#94A3B8'
 const DEFAULT_EDGE_COLOR = '#CBD5E1'
 const WORKER_THRESHOLD = 800
 
-const NODE_TYPE_ICON: Record<string, string> = {
-  '시군': '🗺',
-  '청년': '👤',
-  '정책': '📋',
-  '시설': '🏢',
-  '교통': '🚌',
-  '복지': '❤',
-  '의료': '🏥',
-  '문화': '🎭',
-  '체육': '⚽',
-  '환경': '🌿',
-  '산업': '🏭',
-  '주거': '🏠',
-  '교육': '📚',
-  '취업': '💼',
-  '관광': '✈',
-  '농업': '🌾',
-  '어업': '🐟',
-}
-
-const COMMUNITY_PALETTE = [
-  'rgba(99,102,241,0.08)',
-  'rgba(16,185,129,0.08)',
-  'rgba(245,158,11,0.08)',
-  'rgba(239,68,68,0.08)',
-  'rgba(139,92,246,0.08)',
-  'rgba(20,184,166,0.08)',
-]
+const ACCENT_COLOR = '#6366F1'
+const HUB_NODE_COLOR = '#94A3B8'
+const NORMAL_NODE_COLOR = '#CBD5E1'
+const COMMUNITY_HALO_COLOR = 'rgba(99,102,241,0.35)'
 
 interface Props {
   nodes: OntologyNode[]
@@ -132,7 +108,8 @@ function drawEdge(
   tx: number,
   ty: number,
   curvature = 0.15,
-  side = 1
+  side = 1,
+  k = 1
 ) {
   const mx = (sx + tx) / 2
   const my = (sy + ty) / 2
@@ -144,7 +121,7 @@ function drawEdge(
   ctx.moveTo(sx, sy)
   ctx.quadraticCurveTo(cpx, cpy, tx, ty)
   ctx.stroke()
-  drawArrow(ctx, cpx, cpy, tx, ty)
+  if (k > 0.8) drawArrow(ctx, cpx, cpy, tx, ty)
 }
 
 function makeDotGridPattern(
@@ -179,7 +156,7 @@ function drawDotGrid(
 ) {
   const dpr = window.devicePixelRatio || 1
   const spacing = 24 * k
-  const dotColor = isDark ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.07)'
+  const dotColor = isDark ? 'rgba(255,255,255,0.0275)' : 'rgba(0,0,0,0.035)'
   // Rebuild pattern when DPR or theme changes
   if (patternRef.current === null || dprRef.current !== dpr) {
     patternRef.current = makeDotGridPattern(ctx, spacing / k, dpr, dotColor)
@@ -232,7 +209,6 @@ export default function OntologyGraph({
   const [pathStart, setPathStart] = useState<string | null>(null)
   const [highlightPath, setHighlightPath] = useState<Set<string>>(new Set())
   const [highlightPathEdges, setHighlightPathEdges] = useState<Set<string>>(new Set())
-  const [colorMode, setColorMode] = useState<'type' | 'status' | 'layer'>('type')
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; node: SimNode } | null>(null)
   const [hoveredEdge, setHoveredEdge] = useState<{ rel: string; weight: number; x: number; y: number } | null>(null)
   const pinnedNodesRef = useRef<Set<string>>(new Set())
@@ -312,6 +288,13 @@ export default function OntologyGraph({
     setShowNodeLabels,
     setShowRelLabels,
   } = state
+
+  // 허브 노드 판정 임계값 — 평균 차수 초과 시 허브 색상 적용
+  const hubDegreeThreshold = useMemo(() => {
+    if (degrees.size === 0) return Infinity
+    const total = Array.from(degrees.values()).reduce((s, d) => s + d, 0)
+    return total / degrees.size
+  }, [degrees])
 
   // ── Canvas-specific refs ────────────────────────────────────────────────────
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -433,6 +416,7 @@ export default function OntologyGraph({
       })
       communityGroups.forEach((members, cid) => {
         if (members.length === 0) return
+        void cid
         const cx = members.reduce((s, n) => s + (n.x ?? 0), 0) / members.length
         const cy = members.reduce((s, n) => s + (n.y ?? 0), 0) / members.length
         const maxR =
@@ -441,8 +425,9 @@ export default function OntologyGraph({
           20
         ctx.beginPath()
         ctx.arc(cx, cy, Math.max(maxR, 30), 0, Math.PI * 2)
-        ctx.fillStyle = COMMUNITY_PALETTE[cid % COMMUNITY_PALETTE.length]
-        ctx.fill()
+        ctx.strokeStyle = COMMUNITY_HALO_COLOR
+        ctx.lineWidth = 1
+        ctx.stroke()
       })
     }
 
@@ -511,19 +496,18 @@ export default function OntologyGraph({
       const isPathEdge = highlightPathEdges.size > 0 && highlightPathEdges.has(edgeKey)
 
       if (highlightPathEdges.size > 0 && !isPathEdge) {
-        ctx.strokeStyle = EDGE_COLORS[l.rel] ?? DEFAULT_EDGE_COLOR
-        ctx.fillStyle = EDGE_COLORS[l.rel] ?? DEFAULT_EDGE_COLOR
+        ctx.strokeStyle = DEFAULT_EDGE_COLOR
+        ctx.fillStyle = DEFAULT_EDGE_COLOR
         ctx.lineWidth = Math.max(1, Math.sqrt(l.weight ?? 1) * 1.1)
         ctx.globalAlpha = edgeOpacity * 0.12
       } else if (isPathEdge) {
-        ctx.strokeStyle = '#60A5FA'
-        ctx.fillStyle = '#60A5FA'
+        ctx.strokeStyle = ACCENT_COLOR
+        ctx.fillStyle = ACCENT_COLOR
         ctx.lineWidth = 3
         ctx.globalAlpha = 1
       } else {
-        const color = EDGE_COLORS[l.rel] ?? DEFAULT_EDGE_COLOR
-        ctx.strokeStyle = color
-        ctx.fillStyle = color
+        ctx.strokeStyle = DEFAULT_EDGE_COLOR
+        ctx.fillStyle = DEFAULT_EDGE_COLOR
         const rawW = Math.max(1, Math.sqrt(l.weight ?? 1) * 1.1)
         const isFocusEdge = focusId && (sid === focusId || tid === focusId)
         ctx.lineWidth = isFocusEdge ? rawW + 1.5 : rawW
@@ -532,7 +516,7 @@ export default function OntologyGraph({
 
       const curvature = hasReverse ? 0.18 : 0.12
       const side = hasReverse ? 1 : 0
-      drawEdge(ctx, sx, sy, tx2, ty2, curvature, side)
+      drawEdge(ctx, sx, sy, tx2, ty2, curvature, side, k)
     })
     ctx.globalAlpha = 1
 
@@ -566,20 +550,18 @@ export default function OntologyGraph({
       const nx = n.x ?? 0
       const ny = n.y ?? 0
       const r = encoding?.nodeRadii.get(n.obj_id) ?? baseNodeRadius(n)
-      let color = encoding?.nodeColors.get(n.obj_id) ?? NODE_COLORS[n.obj_type] ?? DEFAULT_NODE_COLOR
-      if (colorMode === 'status') {
-        const s = nodeStatusCacheRef.current.get(n.obj_id) ?? 'ok'
-        color = s === 'error' ? '#EF4444' : s === 'stale' ? '#F59E0B' : s === 'building' ? '#3B82F6' : '#10B981'
-      } else if (colorMode === 'layer') {
-        const layerColors: Record<string, string> = {
-          '시군': '#6366F1', '청년': '#8B5CF6', '정책': '#EC4899', '시설': '#F59E0B',
-          '교통': '#14B8A6', '복지': '#10B981', '의료': '#EF4444', '문화': '#3B82F6',
-        }
-        color = layerColors[n.obj_type] ?? DEFAULT_NODE_COLOR
-      }
       const isAnomaly = anomalySetRef.current.has(n.obj_id)
       const isFocus = n.obj_id === focusId
       const isNeighbor = focusNeighbors?.has(n.obj_id) ?? false
+      const isHub = (degrees.get(n.obj_id) ?? 0) > hubDegreeThreshold
+      const isPathNodeColor = highlightPath.size > 0 && highlightPath.has(n.obj_id)
+      let color =
+        encoding?.nodeColors.get(n.obj_id) ??
+        (isFocus || isNeighbor || isPathNodeColor
+          ? ACCENT_COLOR
+          : isHub
+            ? HUB_NODE_COLOR
+            : NORMAL_NODE_COLOR)
 
       let nodeOpacity = 1
       if (focusId && !isFocus && !isNeighbor) nodeOpacity = 0.15
@@ -588,71 +570,41 @@ export default function OntologyGraph({
 
       ctx.globalAlpha = nodeOpacity
 
-      // Anomaly outer glow
+      // Anomaly outline (dashed, replaces glow)
       if (isAnomaly) {
         ctx.save()
-        ctx.shadowColor = '#EF4444'
-        ctx.shadowBlur = 14 / k
+        ctx.setLineDash([3, 2])
         ctx.beginPath()
         ctx.arc(nx, ny, r + 4, 0, Math.PI * 2)
         ctx.strokeStyle = '#EF4444'
-        ctx.lineWidth = 2.5
+        ctx.lineWidth = 1.5
         ctx.stroke()
+        ctx.setLineDash([])
         ctx.restore()
       }
 
-      // Type ring
-      ctx.beginPath()
-      ctx.arc(nx, ny, r + 3.5, 0, Math.PI * 2)
-      ctx.strokeStyle = NODE_COLORS[n.obj_type] ?? DEFAULT_NODE_COLOR
-      ctx.lineWidth = 1.5
-      ctx.globalAlpha = nodeOpacity * 0.45
-      ctx.stroke()
-      ctx.globalAlpha = nodeOpacity
-
-      // Status ring
+      // Status ring — error only
       const nodeStatus = nodeStatusCacheRef.current.get(n.obj_id) ?? 'ok'
-      if (nodeStatus !== 'ok') {
+      if (nodeStatus === 'error') {
         ctx.save()
         const outerR = r + 6
-        if (nodeStatus === 'error') {
-          ctx.strokeStyle = '#EF4444'
-          ctx.lineWidth = 2.5
-          ctx.globalAlpha = nodeOpacity
-          ctx.beginPath()
-          ctx.arc(nx, ny, outerR, 0, Math.PI * 2)
-          ctx.stroke()
-          // ! badge
-          ctx.fillStyle = '#EF4444'
-          ctx.beginPath()
-          ctx.arc(nx + r * 0.7, ny - r * 0.7, 5, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.fillStyle = '#fff'
-          ctx.font = 'bold 6px sans-serif'
-          ctx.textAlign = 'center'
-          ctx.textBaseline = 'middle'
-          ctx.fillText('!', nx + r * 0.7, ny - r * 0.7)
-          ctx.textBaseline = 'alphabetic'
-        } else if (nodeStatus === 'stale') {
-          ctx.strokeStyle = '#F59E0B'
-          ctx.lineWidth = 2
-          ctx.setLineDash([4, 3])
-          ctx.globalAlpha = nodeOpacity * 0.85
-          ctx.beginPath()
-          ctx.arc(nx, ny, outerR, 0, Math.PI * 2)
-          ctx.stroke()
-          ctx.setLineDash([])
-        } else if (nodeStatus === 'building') {
-          // animated arc using frameRef
-          const progress = (frameRef.current % 120) / 120
-          ctx.strokeStyle = '#3B82F6'
-          ctx.lineWidth = 2.5
-          ctx.globalAlpha = nodeOpacity * 0.9
-          ctx.beginPath()
-          const startAngle = progress * Math.PI * 2 - Math.PI / 2
-          ctx.arc(nx, ny, outerR, startAngle, startAngle + Math.PI * 1.2)
-          ctx.stroke()
-        }
+        ctx.strokeStyle = '#EF4444'
+        ctx.lineWidth = 2.5
+        ctx.globalAlpha = nodeOpacity
+        ctx.beginPath()
+        ctx.arc(nx, ny, outerR, 0, Math.PI * 2)
+        ctx.stroke()
+        // ! badge
+        ctx.fillStyle = '#EF4444'
+        ctx.beginPath()
+        ctx.arc(nx + r * 0.7, ny - r * 0.7, 5, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#fff'
+        ctx.font = 'bold 6px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('!', nx + r * 0.7, ny - r * 0.7)
+        ctx.textBaseline = 'alphabetic'
         ctx.restore()
       }
 
@@ -668,16 +620,6 @@ export default function OntologyGraph({
           : encoding?.nodeStrokes.get(n.obj_id) ?? (isDark ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.9)')
         ctx.lineWidth = isAnomaly ? 2 : sw
         ctx.stroke()
-      }
-
-      // Emoji icon
-      const icon = NODE_TYPE_ICON[n.obj_type]
-      if (icon) {
-        const fontSize = Math.round(r * 0.85)
-        ctx.font = `${fontSize}px sans-serif`
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(icon, nx, ny)
       }
 
       // Node label (LOD: zoom > 0.35)
@@ -807,7 +749,6 @@ export default function OntologyGraph({
     NODE_COLORS,
     EDGE_COLORS,
     layout,
-    colorMode,
   ])
 
   // Redraw on theme change — also invalidate dot-grid pattern cache
@@ -1392,35 +1333,6 @@ export default function OntologyGraph({
           width={width}
           height={height}
         />
-
-        {/* Color mode selector */}
-        <div className="absolute bottom-14 right-3 z-10 flex flex-col gap-1">
-          {(['type', 'status', 'layer'] as const).map(mode => (
-            <button
-              key={mode}
-              onClick={() => setColorMode(mode)}
-              className={`px-2 py-0.5 text-[10px] rounded font-medium transition-all ${
-                colorMode === mode
-                  ? 'bg-white/20 text-white ring-1 ring-white/40'
-                  : 'bg-black/20 text-white/50 hover:bg-black/30'
-              }`}
-            >
-              {mode === 'type' ? '유형' : mode === 'status' ? '상태' : '계층'}
-            </button>
-          ))}
-        </div>
-
-        {/* Status color legend */}
-        {colorMode === 'status' && (
-          <div className="absolute bottom-32 right-3 z-10 bg-black/60 rounded-lg p-2 space-y-1">
-            {([['#10B981', '정상'], ['#F59E0B', '만료'], ['#3B82F6', '수집중'], ['#EF4444', '오류']] as const).map(([c, l]) => (
-              <div key={l} className="flex items-center gap-1.5 text-[10px] text-white">
-                <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: c }} />
-                {l}
-              </div>
-            ))}
-          </div>
-        )}
 
         <canvas
           ref={canvasRef}
