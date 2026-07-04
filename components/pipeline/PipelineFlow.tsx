@@ -2,15 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { useTheme } from '@/components/theme/ThemeProvider'
-import { AnimatePresence } from 'framer-motion'
-import { ReducedMotionDiv, ReducedMotionButton } from '@/components/ui/ReducedMotionWrapper'
 import {
   CheckCircle, AlertTriangle, Clock, ArrowRight, Play, RefreshCw, History,
   Database, Settings2, BarChart2, ShieldCheck, Globe, ChevronRight,
 } from 'lucide-react'
 import { Badge } from '@/components/ui'
 import SortableTable from '@/components/common/SortableTable'
+
+// framer-motion 번들을 초기 페이지 청크에서 분리 — 클라이언트 마운트 시점에만 로드
+const AnimatePresence = dynamic(() => import('framer-motion').then(m => m.AnimatePresence), { ssr: false })
+const ReducedMotionDiv = dynamic(() => import('@/components/ui/ReducedMotionWrapper').then(m => m.ReducedMotionDiv), { ssr: false })
+const ReducedMotionButton = dynamic(() => import('@/components/ui/ReducedMotionWrapper').then(m => m.ReducedMotionButton), { ssr: false })
 
 // ────── 타입 ──────
 type StepStatus = 'success' | 'running' | 'failed' | 'idle'
