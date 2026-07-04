@@ -59,7 +59,12 @@ import {
   baseNodeRadius,
 } from './hooks'
 import type { SimNode, SimLink } from './hooks'
-import { buildCollapsedView, bfsHopsFrom, parseCollapsedMemberCount } from '@/lib/ontology/graph-collapse'
+import {
+  buildCollapsedView,
+  bfsHopsFrom,
+  parseCollapsedMemberCount,
+  parseCollapsedBreakdown,
+} from '@/lib/ontology/graph-collapse'
 
 const DEFAULT_NODE_COLOR = '#94A3B8'
 const DEFAULT_EDGE_COLOR = '#CBD5E1'
@@ -584,7 +589,9 @@ export default function OntologyGraph({
     simNodes.forEach(n => {
       const nx = n.x ?? 0
       const ny = n.y ?? 0
-      const r = encoding?.nodeRadii.get(n.obj_id) ?? baseNodeRadius(n)
+      const memberCount = n.obj_type === '시군' ? parseCollapsedMemberCount(n.props ?? '') : 0
+      const baseR = encoding?.nodeRadii.get(n.obj_id) ?? baseNodeRadius(n)
+      const r = memberCount > 0 ? baseR + Math.min(Math.sqrt(memberCount) * 2.4, 20) : baseR
       const isAnomaly = anomalySetRef.current.has(n.obj_id)
       const isFocus = n.obj_id === focusId
       const isNeighbor = focusNeighbors?.has(n.obj_id) ?? false
@@ -594,9 +601,7 @@ export default function OntologyGraph({
         encoding?.nodeColors.get(n.obj_id) ??
         (isFocus || isNeighbor || isPathNodeColor
           ? ACCENT_COLOR
-          : isHub
-            ? HUB_NODE_COLOR
-            : NORMAL_NODE_COLOR)
+          : (NODE_COLORS[n.obj_type] ?? (isHub ? HUB_NODE_COLOR : NORMAL_NODE_COLOR)))
 
       let nodeOpacity = 1
       if (focusId && !isFocus && !isNeighbor) nodeOpacity = 0.15
@@ -643,9 +648,28 @@ export default function OntologyGraph({
         ctx.restore()
       }
 
-      // Collapsed 시군 meta-node — member count badge
-      const memberCount = n.obj_type === '시군' ? parseCollapsedMemberCount(n.props ?? '') : 0
+      // Collapsed 시군 meta-node — composition ring (소속 유형 구성비) + member count badge
       if (memberCount > 0) {
+        const breakdown = parseCollapsedBreakdown(n.props ?? '')
+        if (breakdown.length > 0) {
+          ctx.save()
+          ctx.globalAlpha = nodeOpacity
+          const ringR = r + 4
+          const gap = 0.05
+          let angle = -Math.PI / 2
+          breakdown.forEach(({ type, count }) => {
+            const span = (count / memberCount) * (Math.PI * 2) - gap
+            if (span <= 0) return
+            ctx.beginPath()
+            ctx.arc(nx, ny, ringR, angle, angle + span)
+            ctx.strokeStyle = NODE_COLORS[type] ?? HUB_NODE_COLOR
+            ctx.lineWidth = 3
+            ctx.stroke()
+            angle += span + gap
+          })
+          ctx.restore()
+        }
+
         ctx.save()
         ctx.globalAlpha = nodeOpacity
         ctx.fillStyle = ACCENT_COLOR

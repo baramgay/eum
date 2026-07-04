@@ -3,12 +3,29 @@ import { findParentSigun } from '@/lib/ontology/layout-helpers'
 
 // 시군 메타노드 소속 표시용 마커 — drawFrame에서 정규식으로 파싱
 export const COLLAPSED_MEMBERS_KEY = '__collapsed_members='
+// 소속 노드의 유형별 구성 — "유형:개수,유형:개수" 형태로 인코딩
+export const COLLAPSED_BREAKDOWN_KEY = '__collapsed_breakdown='
 
 export function parseCollapsedMemberCount(props: string): number {
   const idx = props.indexOf(COLLAPSED_MEMBERS_KEY)
   if (idx === -1) return 0
   const n = parseInt(props.slice(idx + COLLAPSED_MEMBERS_KEY.length), 10)
   return Number.isFinite(n) ? n : 0
+}
+
+export function parseCollapsedBreakdown(props: string): Array<{ type: string; count: number }> {
+  const idx = props.indexOf(COLLAPSED_BREAKDOWN_KEY)
+  if (idx === -1) return []
+  const rest = props.slice(idx + COLLAPSED_BREAKDOWN_KEY.length)
+  const chunk = rest.split(' ')[0]
+  return chunk
+    .split(',')
+    .map(part => {
+      const [type, countStr] = part.split(':')
+      const count = parseInt(countStr, 10)
+      return type && Number.isFinite(count) ? { type, count } : null
+    })
+    .filter((v): v is { type: string; count: number } => v !== null)
 }
 
 /**
@@ -32,10 +49,16 @@ export function buildCollapsedView(
   })
 
   const memberCount = new Map<string, number>()
+  const memberBreakdown = new Map<string, Map<string, number>>()
+  const nodeById = new Map(nodes.map(n => [n.obj_id, n]))
   hidden.forEach(id => {
     const parent = parentOf.get(id)
     if (!parent) return
     memberCount.set(parent, (memberCount.get(parent) ?? 0) + 1)
+    const type = nodeById.get(id)?.obj_type ?? '기타'
+    const byType = memberBreakdown.get(parent) ?? new Map<string, number>()
+    byType.set(type, (byType.get(type) ?? 0) + 1)
+    memberBreakdown.set(parent, byType)
   })
 
   const resultNodes: OntologyNode[] = nodes
@@ -44,7 +67,14 @@ export function buildCollapsedView(
       if (!isSigun(n)) return n
       const count = memberCount.get(n.obj_id) ?? 0
       if (count === 0) return n
-      return { ...n, props: `${n.props} ${COLLAPSED_MEMBERS_KEY}${count}` }
+      const breakdown = Array.from(memberBreakdown.get(n.obj_id)?.entries() ?? [])
+        .sort((a, b) => b[1] - a[1])
+        .map(([type, c]) => `${type}:${c}`)
+        .join(',')
+      return {
+        ...n,
+        props: `${n.props} ${COLLAPSED_MEMBERS_KEY}${count} ${COLLAPSED_BREAKDOWN_KEY}${breakdown}`,
+      }
     })
 
   const resolve = (id: string): string => (hidden.has(id) ? parentOf.get(id) ?? id : id)

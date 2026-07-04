@@ -45,8 +45,8 @@ export function nodeLabelOpacity(
   focusNeighbors: Set<string> | null | undefined
 ): number {
   if (focusId && (d.obj_id === focusId || focusNeighbors?.has(d.obj_id))) return 1
-  if (k < 0.35) return 0
   if (d.obj_type === '시군') return 1
+  if (k < 0.35) return 0
   if (focusId && focusNeighbors?.has(d.obj_id)) return 1
   if (k >= 1.0) return 1
   if (k >= 0.65 && showNodeLabels) return 0.85

@@ -91,8 +91,12 @@ describe('nodeLabelOpacity', () => {
     expect(nodeLabelOpacity(baseNode, 0.1, false, 'x', new Set(['a']))).toBe(1)
   })
 
-  it('hides all labels below k=0.35 even for 시군', () => {
-    expect(nodeLabelOpacity(sggNode, 0.34, false, null, null)).toBe(0)
+  it('shows 시군 labels even below k=0.35 (default collapsed view is 시군-only)', () => {
+    expect(nodeLabelOpacity(sggNode, 0.34, false, null, null)).toBe(1)
+  })
+
+  it('hides non-시군 labels below k=0.35', () => {
+    expect(nodeLabelOpacity(baseNode, 0.34, false, null, null)).toBe(0)
   })
 
   it('shows 시군 labels from k=0.35', () => {
