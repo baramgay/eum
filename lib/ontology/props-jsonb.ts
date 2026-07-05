@@ -18,3 +18,20 @@ export function propsToJsonb(props: string): Record<string, unknown> {
   }
   return out
 }
+
+/**
+ * JSONB 객체 → props 문자열 역변환 (`키=값;키=값`)
+ * 키/값에 구분자(';', '=')가 포함되면 저장을 거부한다 —
+ * 이스케이프 규칙을 도입하는 대신 금지해 기존 파서(propsToJsonb)를 무변경으로 유지한다.
+ */
+export function jsonbToProps(obj: Record<string, unknown>): string {
+  const parts: string[] = []
+  for (const [key, value] of Object.entries(obj)) {
+    const v = value == null ? '' : String(value)
+    if (key.includes(';') || key.includes('=') || v.includes(';') || v.includes('=')) {
+      throw new Error(`속성 "${key}"의 키 또는 값에 ';' 또는 '='를 사용할 수 없습니다`)
+    }
+    parts.push(`${key}=${v}`)
+  }
+  return parts.join(';')
+}
