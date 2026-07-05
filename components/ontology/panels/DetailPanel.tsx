@@ -111,10 +111,13 @@ export default function DetailPanel({
       .filter(([k]) => !declared.has(k))
       .map(([k, v]) => `${k}=${v}`)
       .join(';')
+    setEditLabel(node.label)
+    setEditObjType(node.obj_type)
+    setEditProps(node.props ?? '')
     setEditValues(nextValues)
     setEditExtra(nextExtra)
     setEditError(null)
-  }, [node.obj_id, node.obj_type, node.props, objectTypes])
+  }, [node.obj_id, node.obj_type, node.label, node.props, objectTypes])
 
   const handleSave = async () => {
     setEditError(null)
