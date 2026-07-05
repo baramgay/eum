@@ -260,7 +260,7 @@ export default function DetailPanel({
               <ul className="space-y-1.5">
                 {ancestors.slice(0, 8).map((a, i) => (
                   <li key={`${a.node.obj_id}-${i}`} className="flex items-center gap-2" style={{ paddingLeft: `${a.depth * 12}px` }}>
-                    <span className="text-[10px] text-blue-400">←</span>
+                    <span className="text-[10px] text-indigo-400">←</span>
                     <span className="text-[10px] text-gray-400 dark:text-gray-300 italic">{a.rel}</span>
                     <span className="text-xs text-gray-700 dark:text-gray-300 font-medium">{a.node.label}</span>
                     <span className="text-[9px] text-gray-400 dark:text-gray-300">{a.node.obj_type}</span>
@@ -277,7 +277,7 @@ export default function DetailPanel({
               <ul className="space-y-1.5">
                 {descendants.slice(0, 8).map((d, i) => (
                   <li key={`${d.node.obj_id}-${i}`} className="flex items-center gap-2" style={{ paddingLeft: `${d.depth * 12}px` }}>
-                    <span className="text-[10px] text-emerald-400">→</span>
+                    <span className="text-[10px] text-indigo-600 dark:text-indigo-400">→</span>
                     <span className="text-[10px] text-gray-400 dark:text-gray-300 italic">{d.rel}</span>
                     <span className="text-xs text-gray-700 dark:text-gray-300 font-medium">{d.node.label}</span>
                     <span className="text-[9px] text-gray-400 dark:text-gray-300">{d.node.obj_type}</span>
@@ -312,7 +312,7 @@ export default function DetailPanel({
               id="detail-edit-label"
               value={editLabel}
               onChange={e => setEditLabel(e.target.value)}
-              className="w-full h-9 px-3 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full h-9 px-3 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
           <div>
@@ -321,7 +321,7 @@ export default function DetailPanel({
               id="detail-edit-type"
               value={editObjType}
               onChange={e => setEditObjType(e.target.value)}
-              className="w-full h-9 px-3 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full h-9 px-3 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
           {typeProps.length > 0 ? (
@@ -337,7 +337,7 @@ export default function DetailPanel({
                     type={p.type === 'number' ? 'number' : 'text'}
                     value={editValues[p.key] ?? ''}
                     onChange={e => setEditValues(prev => ({ ...prev, [p.key]: e.target.value }))}
-                    className="w-full h-8 px-3 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full h-8 px-3 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
               ))}
@@ -349,7 +349,7 @@ export default function DetailPanel({
                   onChange={e => setEditExtra(e.target.value)}
                   rows={2}
                   placeholder="key=value;key2=value2"
-                  className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
                 />
               </div>
               {editError && <p className="text-xs text-red-600 dark:text-red-400">{editError}</p>}
@@ -363,7 +363,7 @@ export default function DetailPanel({
                 onChange={e => setEditProps(e.target.value)}
                 rows={4}
                 placeholder="key=value;key2=value2"
-                className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
               />
             </div>
           )}
@@ -371,7 +371,7 @@ export default function DetailPanel({
             <button
               onClick={handleSave}
               disabled={saving}
-              className="flex-1 flex items-center justify-center gap-1.5 h-8 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50 transition-colors"
+              className="flex-1 flex items-center justify-center gap-1.5 h-8 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg disabled:opacity-50 transition-colors"
             >
               {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
               저장
