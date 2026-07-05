@@ -342,8 +342,8 @@ const ANALYSIS_MENU: { group: string; items: AnalysisMenuItem[] }[] = [
       },
       {
         id: 'timeseries_decompose',
-        label: '시계열 분해 (STL)',
-        desc: '추세·계절성·잔차 분해 — STL(Seasonal-Trend using Loess)',
+        label: '시계열 분해 (이동평균)',
+        desc: '추세·계절성·잔차 분해 — 중심 이동평균 기반',
         variableSlots: [
           { key: 'variable', label: '시계열 값 변수', multi: false, filter: ['scale'] },
           { key: 'date_col', label: '날짜 컬럼 (선택)', multi: false, filter: ['nominal'] },

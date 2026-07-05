@@ -16,7 +16,7 @@ const TYPE_LABELS: Record<string, string> = {
   correlation:     '상관분석',
   pca:             '주성분분석(PCA)',
   cluster:         'K-Means 군집분석',
-  timeseries:      '시계열 분해(STL)',
+  timeseries:      '시계열 분해(이동평균)',
   survival:        '생존분석',
   chi2:            '카이제곱 검정',
   kruskal:         '크러스칼-왈리스 검정',

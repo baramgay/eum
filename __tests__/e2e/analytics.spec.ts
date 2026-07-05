@@ -141,8 +141,8 @@ test.describe('분석 탭 — 고급 분석 9종', () => {
     await expect(page.getByText('Log-rank 검정', { exact: true })).toBeVisible()
   })
 
-  test('시계열 분해(STL)를 실행하고 결과를 확인한다', async ({ page }) => {
-    await selectAnalysis(page, /시계열 분해 \(STL\)/)
+  test('시계열 분해(이동평균)를 실행하고 결과를 확인한다', async ({ page }) => {
+    await selectAnalysis(page, /시계열 분해 \(이동평균\)/)
     await assignVariable(page, '시계열 값 변수', 'sales')
     await assignVariable(page, '날짜 컬럼 (선택)', 'month')
     // 주기 기본값 12(월별), 관측치 48개로 최소 요건(24) 충족

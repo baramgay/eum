@@ -440,7 +440,7 @@ const SECTIONS: Section[] = [
         { icon: 'analysis', name: 'PCA', desc: '주성분분석·Scree plot·PC 산점도' },
         { icon: 'analysis', name: 'K-Means', desc: '비지도 클러스터링·클리스터 산점도' },
         { icon: 'analysis', name: '생존 분석', desc: 'Kaplan-Meier 생존 함수 + Log-rank' },
-        { icon: 'analysis', name: '시계열 분해', desc: 'STL 추세·계절성·잔차 분해' },
+        { icon: 'analysis', name: '시계열 분해', desc: '이동평균 기반 추세·계절성·잔차 분해' },
       ]},
       { type: 'sub', text: '결과 내보내기' },
       { type: 'p', text: '분석 실행 후 우측 상단 "CSV 내보내기" 버튼을 클릭하면 전체 결과 테이블을 UTF-8 CSV 파일로 저장할 수 있습니다. 차트가 포함된 분석은 별도의 차트 뷰에서 시각적으로 확인할 수 있습니다.' },
