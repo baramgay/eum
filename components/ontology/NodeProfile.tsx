@@ -5,6 +5,9 @@ import { MessageSquare, Database, ExternalLink, Sparkles, ArrowUp, ArrowDown, Cl
 import { Card, Badge, Btn } from '@/components/ui'
 import type { OntologyNode, OntologyEdge } from '@/lib/ontology-utils'
 import { parseProps, getNeighborEdges, getNodeTypeMeta } from '@/lib/ontology-utils'
+import { propsToJsonb } from '@/lib/ontology/props-jsonb'
+import { getTypeIcon } from './type-icons'
+import type { ObjectTypeConfig } from '@/lib/ontology/types'
 
 interface RelatedDataset {
   dataset_id: string
@@ -25,6 +28,7 @@ interface NodeProfileProps {
   onAiQuery?: (node: OntologyNode) => void
   onExploreNode?: (node: OntologyNode) => void
   onDatasetClick?: (dataset: RelatedDataset) => void
+  objectTypes?: Record<string, ObjectTypeConfig>
 }
 
 type DatasetSort = 'name' | 'rows' | 'date'
@@ -56,12 +60,19 @@ export default function NodeProfile({
   onAiQuery,
   onExploreNode,
   onDatasetClick,
+  objectTypes,
 }: NodeProfileProps) {
   const [dsSort, setDsSort] = useState<DatasetSort>('name')
   const [dsFilter, setDsFilter] = useState<DatasetFilter>('all')
 
   const props = parseProps(node.props)
   const meta = getNodeTypeMeta(node.obj_type)
+  const typeConfig = objectTypes?.[node.obj_type]
+  const TypeIcon = getTypeIcon(typeConfig?.icon)
+  const jsonbProps = useMemo(() => propsToJsonb(node.props ?? ''), [node.props])
+  // 스키마에 선언된 속성: 선언 순서 유지, 실제 값이 있는 것만
+  const declaredProps = (typeConfig?.properties ?? []).filter(p => jsonbProps[p.key] !== undefined)
+  const declaredKeys = new Set(declaredProps.map(p => p.key))
   const nodeEdges = getNeighborEdges(node.obj_id, edges)
 
   const nodeMap = useMemo(() => {
@@ -86,7 +97,9 @@ export default function NodeProfile({
 
   const freshness = parseFreshness(props)
   const schema = parseSchema(props)
-  const propEntries = Object.entries(props).filter(([k]) => !['columns', 'schema', 'updated_at', 'last_built', '수집일', '기준일'].includes(k))
+  const propEntries = Object.entries(props).filter(
+    ([k]) => !['columns', 'schema', 'updated_at', 'last_built', '수집일', '기준일'].includes(k) && !declaredKeys.has(k)
+  )
 
   // Related datasets with sort + filter
   const filteredDatasets = useMemo(() => {
@@ -103,10 +116,9 @@ export default function NodeProfile({
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-start gap-3">
-        <div
-          className="w-4 h-4 rounded-full ring-2 ring-gray-100 dark:ring-gray-700 flex-shrink-0 mt-1"
-          style={{ backgroundColor: meta.color }}
-        />
+        <div className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center flex-shrink-0 mt-0.5">
+          <TypeIcon className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+        </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="font-semibold text-gray-900 dark:text-gray-100 text-base">{node.label}</h3>
@@ -154,6 +166,31 @@ export default function NodeProfile({
               <span key={col} className="text-[10px] px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 rounded font-mono text-gray-600 dark:text-gray-300">{col}</span>
             ))}
             {schema.length > 12 && <span className="text-[10px] text-gray-400 dark:text-gray-500">+{schema.length - 12}</span>}
+          </div>
+        </div>
+      )}
+
+      {/* Typed props (schema-declared, 선언 순서) */}
+      {declaredProps.length > 0 && (
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+              {typeConfig?.label ?? node.obj_type} 속성
+            </p>
+            <Badge variant="gray" size="sm">{declaredProps.length}개</Badge>
+          </div>
+          <div className="space-y-1.5 bg-gray-50 dark:bg-gray-950 rounded-xl p-3 border border-gray-100 dark:border-gray-700">
+            {declaredProps.map(p => {
+              const value = jsonbProps[p.key]
+              return (
+                <div key={p.key} className="flex justify-between text-xs gap-3">
+                  <span className="text-gray-500 dark:text-gray-400 flex-shrink-0">{p.label}</span>
+                  <span className={`font-medium text-gray-700 dark:text-gray-300 break-words ${p.type === 'number' ? 'text-right tabular-nums' : 'text-right'}`}>
+                    {p.type === 'number' && typeof value === 'number' ? value.toLocaleString() : String(value)}
+                  </span>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}
