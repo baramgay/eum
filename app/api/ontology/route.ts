@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { buildOntology, getCachedGraph, listActions } from '@/lib/ontology/core'
+import { getSchema } from '@/lib/ontology/schema'
 
 export const revalidate = 300
 
@@ -22,5 +23,6 @@ export async function GET(req: Request) {
   }
 
   const sgg = searchParams.get('sgg') ?? ''
-  return NextResponse.json(await getCachedGraph(sgg || undefined))
+  const graph = await getCachedGraph(sgg || undefined)
+  return NextResponse.json({ ...graph, objectTypes: getSchema().object_types })
 }
