@@ -125,10 +125,10 @@ function loadKakaoMapScript(appKey: string): Promise<void> {
 
 // ── 클러스터 스타일 ─────────────────────────────────────────────
 const CLUSTER_STYLES = [
-  { size: 36, color: '#3B82F6', font: '11px' },
-  { size: 44, color: '#10B981', font: '13px' },
-  { size: 52, color: '#F59E0B', font: '14px' },
-  { size: 60, color: '#EF4444', font: '15px' },
+  { size: 36, color: '#A5B4FC', font: '11px' },
+  { size: 44, color: '#818CF8', font: '13px' },
+  { size: 52, color: '#6366F1', font: '14px' },
+  { size: 60, color: '#4338CA', font: '15px' },
 ]
 
 function makeClusterStyles(): object[] {
@@ -152,9 +152,8 @@ function clusterCalculator(size: number): number[] {
 }
 
 const CLUSTER_COLORS = [
-  '#3B82F6', '#EF4444', '#10B981', '#F59E0B',
-  '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16',
-  '#F97316', '#6366F1', '#14B8A6', '#EAB308',
+  '#6366F1', '#818CF8', '#4F46E5', '#A5B4FC',
+  '#3730A3', '#C7D2FE', '#4338CA', '#8B87F5',
 ]
 
 function smallDotDataUrl(color = '#9CA3AF'): string {
@@ -252,8 +251,8 @@ function MapInner(
       currentLocationOverlayRef.current?.setMap(null)
       const content = `
         <div style="position:relative;width:20px;height:20px;">
-          <div style="position:absolute;inset:0;border-radius:50%;background:#3B82F6;opacity:0.3;animation:pulse 1.5s infinite;"></div>
-          <div style="position:absolute;top:5px;left:5px;width:10px;height:10px;border-radius:50%;background:#2563EB;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>
+          <div style="position:absolute;inset:0;border-radius:50%;background:#6366F1;opacity:0.3;animation:pulse 1.5s infinite;"></div>
+          <div style="position:absolute;top:5px;left:5px;width:10px;height:10px;border-radius:50%;background:#4338CA;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.25);"></div>
         </div>
         <style>@keyframes pulse{0%{transform:scale(1);opacity:0.3;}100%{transform:scale(2.5);opacity:0;}}</style>
       `
@@ -903,7 +902,7 @@ function MapInner(
                   width: '32px',
                   height: '32px',
                   border: '3px solid #E2E8F0',
-                  borderTopColor: '#3B82F6',
+                  borderTopColor: '#6366F1',
                   borderRadius: '50%',
                   animation: 'map-spin 1s linear infinite',
                 }}
@@ -933,7 +932,7 @@ function MapInner(
                     marginTop: '4px',
                     padding: '8px 16px',
                     borderRadius: '8px',
-                    background: '#3B82F6',
+                    background: '#6366F1',
                     color: '#fff',
                     fontSize: '13px',
                     fontWeight: 600,

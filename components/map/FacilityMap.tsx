@@ -26,7 +26,7 @@ const MapInner = dynamic(() => import('./MapInner'), {
   loading: () => (
     <div className="flex items-center justify-center h-full bg-gray-100 dark:bg-gray-800">
       <div className="flex flex-col items-center gap-3">
-        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
         <p className="text-sm text-gray-400 dark:text-gray-500">지도 로딩 중...</p>
       </div>
     </div>
@@ -287,7 +287,7 @@ export default function FacilityMap({ facilities }: Props) {
           <div className="w-px h-4 bg-gray-200 dark:bg-gray-700 mx-1" />
           <button
             onClick={() => setShowFilters(v => !v)}
-            className={`transition-colors ${showFilters ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400 hover:text-gray-600'}`}
+            className={`transition-colors ${showFilters ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 hover:text-gray-600'}`}
             aria-pressed={showFilters}
           >
             <SlidersHorizontal className="w-4 h-4" />
@@ -330,7 +330,7 @@ export default function FacilityMap({ facilities }: Props) {
                       key={key}
                       onClick={() => setHeatmapMode(key as HeatmapMode)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                        active ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                        active ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
                       }`}
                     >
                       {label}
@@ -417,7 +417,7 @@ export default function FacilityMap({ facilities }: Props) {
 
           {showFilters && (
             <div className="flex items-center gap-1.5 bg-white/96 dark:bg-gray-900/90 backdrop-blur-md rounded-xl shadow-md px-2 py-1.5 border border-white/60 dark:border-gray-700/70">
-              <Navigation className="w-3.5 h-3.5 text-blue-500" />
+              <Navigation className="w-3.5 h-3.5 text-indigo-500" />
               <Select
                 value={radiusKm}
                 onChange={e => setRadiusKm(Number(e.target.value))}
@@ -567,7 +567,7 @@ export default function FacilityMap({ facilities }: Props) {
         <button
           onClick={handleLocate}
           disabled={locating}
-          className="bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm p-2.5 rounded-full shadow border border-gray-100 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-200 active:scale-95 transition-all disabled:opacity-60"
+          className="bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm p-2.5 rounded-full shadow border border-gray-100 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-200 active:scale-95 transition-all disabled:opacity-60"
           title="현재 위치로 이동"
         >
           <LocateFixed className={`w-4 h-4 ${locating ? 'animate-spin' : ''}`} />
@@ -609,7 +609,7 @@ export default function FacilityMap({ facilities }: Props) {
                 {search && (
                   <button
                     onClick={() => setSearch('')}
-                    className="mt-2 text-xs text-blue-500 hover:underline transition-colors duration-150"
+                    className="mt-2 text-xs text-indigo-500 hover:underline transition-colors duration-150"
                   >
                     검색 초기화
                   </button>
@@ -646,7 +646,7 @@ export default function FacilityMap({ facilities }: Props) {
                   onClick={() => toggleCompare(f)}
                   className={`shrink-0 p-1.5 rounded-full border transition-all ${
                     compareSet.has(f.facility_id)
-                      ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400'
+                      ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400'
                       : 'border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600'
                   }`}
                   title={compareSet.has(f.facility_id) ? '비교 목록에서 제거' : '비교에 추가'}
@@ -694,7 +694,7 @@ export default function FacilityMap({ facilities }: Props) {
                   onClick={() => toggleCompare(selectedFacility)}
                   className={`p-2 rounded-full transition-colors ${
                     compareSet.has(selectedFacility.facility_id)
-                      ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400'
+                      ? 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400'
                       : 'hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-400'
                   }`}
                   title="비교에 추가"
@@ -762,7 +762,7 @@ export default function FacilityMap({ facilities }: Props) {
                     <Building2 className="w-4 h-4 text-gray-400 dark:text-gray-500 mt-0.5 shrink-0" />
                     <div>
                       <p className="text-xs font-medium text-gray-700 dark:text-gray-300">홈페이지</p>
-                      <a href={detail.homepage} target="_blank" rel="noreferrer" className="text-sm text-blue-600 dark:text-blue-400 hover:underline break-all transition-colors duration-150">
+                      <a href={detail.homepage} target="_blank" rel="noreferrer" className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline break-all transition-colors duration-150">
                         {detail.homepage.replace(/^https?:\/\//, '')}
                       </a>
                     </div>
@@ -779,7 +779,7 @@ export default function FacilityMap({ facilities }: Props) {
                 <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">제공 서비스</p>
                 <div className="flex flex-wrap gap-1.5">
                   {detail.services.map(s => (
-                    <span key={s} className="px-2.5 py-1 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 text-xs font-medium rounded-full">
+                    <span key={s} className="px-2.5 py-1 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 text-xs font-medium rounded-full">
                       {s}
                     </span>
                   ))}
@@ -853,11 +853,11 @@ export default function FacilityMap({ facilities }: Props) {
           <div className="relative bg-white/98 dark:bg-gray-900/98 backdrop-blur-xl rounded-t-2xl md:rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 w-full md:w-[420px] max-h-[60vh] md:max-h-[70vh] overflow-hidden pointer-events-auto m-0 md:m-4">
             <div className="sticky top-0 bg-white/98 dark:bg-gray-900/98 backdrop-blur-xl border-b border-gray-100 dark:border-gray-700 px-4 py-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-orange-500" />
+                <Layers className="w-4 h-4 text-indigo-500" />
                 <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">
                   {drilldown.type === 'heatmap' ? '히트맵 영역 상세' : `클러스터 ${drilldown.cluster.id} 상세`}
                 </span>
-                <span className="bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 text-xs px-2 py-0.5 rounded-full font-medium">
+                <span className="bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 text-xs px-2 py-0.5 rounded-full font-medium">
                   {drilldown.list.length}개소
                 </span>
               </div>
@@ -896,7 +896,7 @@ export default function FacilityMap({ facilities }: Props) {
                         onClick={() => toggleCompare(f)}
                         className={`shrink-0 p-1.5 rounded-full border transition-all ${
                           compareSet.has(f.facility_id)
-                            ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400'
+                            ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400'
                             : 'border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300'
                         }`}
                       >
