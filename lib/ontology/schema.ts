@@ -5,7 +5,7 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { load as yamlLoad } from 'js-yaml'
-import type { OntologySchemaConfig, DomainConfig, DomainMetricConfig } from './types'
+import type { OntologySchemaConfig, DomainConfig, DomainMetricConfig, ObjectTypeConfig, PropertyConfig } from './types'
 
 export type { OntologySchemaConfig }
 
@@ -66,6 +66,35 @@ function assertDomainConfig(v: unknown, key: string): DomainConfig {
   return { name: v.name, relation: v.relation, metrics }
 }
 
+function assertObjectTypeConfig(v: unknown, key: string): ObjectTypeConfig {
+  if (!isRecord(v)) {
+    throw new Error(`스키마 오류: object_types.${key}는 객체여야 합니다`)
+  }
+  if (typeof v.label !== 'string') {
+    throw new Error(`스키마 오류: object_types.${key}.label은 문자열이어야 합니다`)
+  }
+  if (typeof v.icon !== 'string') {
+    throw new Error(`스키마 오류: object_types.${key}.icon은 문자열이어야 합니다`)
+  }
+  let properties: PropertyConfig[] = []
+  if (v.properties !== undefined) {
+    if (!Array.isArray(v.properties)) {
+      throw new Error(`스키마 오류: object_types.${key}.properties는 배열이어야 합니다`)
+    }
+    properties = v.properties.map((p, i) => {
+      const path = `object_types.${key}.properties[${i}]`
+      if (!isRecord(p)) throw new Error(`스키마 오류: ${path}는 객체여야 합니다`)
+      if (typeof p.key !== 'string') throw new Error(`스키마 오류: ${path}.key는 문자열이어야 합니다`)
+      if (typeof p.label !== 'string') throw new Error(`스키마 오류: ${path}.label은 문자열이어야 합니다`)
+      if (p.type !== 'number' && p.type !== 'string') {
+        throw new Error(`스키마 오류: ${path}.type은 'number' 또는 'string'이어야 합니다`)
+      }
+      return { key: p.key, label: p.label, type: p.type }
+    })
+  }
+  return { label: v.label, icon: v.icon, properties }
+}
+
 function assertWeights(weights: Record<string, unknown>, key: string): OntologyActionConfig['weights'] {
   for (const w of ['youth_pop', 'employees', 'facility_gap', 'outmigration'] as const) {
     if (typeof weights[w] !== 'number') {
@@ -80,7 +109,7 @@ function assertWeights(weights: Record<string, unknown>, key: string): OntologyA
   }
 }
 
-function validateSchema(raw: unknown): OntologySchemaConfig {
+export function validateSchema(raw: unknown): OntologySchemaConfig {
   if (!isRecord(raw)) {
     throw new Error('ontology-schema.yaml 최상위는 객체여야 합니다')
   }
@@ -128,12 +157,32 @@ function validateSchema(raw: unknown): OntologySchemaConfig {
     keywordMapping[key] = assertStringArray(value, `keyword_mapping.${key}`)
   }
 
+  if (!isRecord(raw.object_types)) {
+    throw new Error('스키마 오류: object_types는 객체여야 합니다 (필수 섹션)')
+  }
+  const objectTypes: Record<string, ObjectTypeConfig> = {}
+  for (const [key, value] of Object.entries(raw.object_types)) {
+    objectTypes[key] = assertObjectTypeConfig(value, key)
+  }
+  // metrics → properties 자동 파생: properties가 비어 있고 같은 이름의
+  // sample_domains 도메인에 metrics가 있으면 number 속성으로 채운다.
+  const domainByName = new Map(
+    Object.values(sampleDomains).map(d => [d.name, d] as const)
+  )
+  for (const [name, cfg] of Object.entries(objectTypes)) {
+    if (cfg.properties.length > 0) continue
+    const domain = domainByName.get(name)
+    if (!domain?.metrics?.length) continue
+    cfg.properties = domain.metrics.map(m => ({ key: m.key, label: m.label, type: 'number' as const }))
+  }
+
   return {
     facility_filter: raw.facility_filter,
     facility_filters: assertStringArray(raw.facility_filters, 'facility_filters'),
     sample_domains: sampleDomains,
     actions,
     keyword_mapping: keywordMapping,
+    object_types: objectTypes,
   }
 }
 

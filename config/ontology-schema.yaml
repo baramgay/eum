@@ -22,6 +22,52 @@ facility_filters:
   - "복지센터"
   - "관광지"
 
+# ── Object Type 레지스트리 ─────────────────────────────────────
+# 온톨로지에 등장하는 모든 obj_type의 선언적 정의.
+# - label: 표시 이름 / icon: components/ontology/type-icons.ts 화이트리스트 키
+# - properties: [{ key, label, type: number|string }] — 생략 시 같은 이름의
+#   sample_domains 도메인 metrics에서 자동 파생(로더), 도메인도 없으면 빈 배열.
+# - core.ts가 생성 가능한 obj_type 전체가 여기에 있어야 한다 (Jest 드리프트 테스트로 강제).
+object_types:
+  # 하드코딩 3종 (lib/ontology/core.ts:364,383,396)
+  시군:     { label: "시군",     icon: "map-pin" }
+  청년인구: { label: "청년인구", icon: "users" }
+  사업체:   { label: "사업체",   icon: "briefcase" }
+  # 공공시설 13종 (facility_filters와 1:1)
+  청년센터:   { label: "청년센터",   icon: "building" }
+  도서관:     { label: "도서관",     icon: "library" }
+  체육관:     { label: "체육관",     icon: "dumbbell" }
+  문화센터:   { label: "문화센터",   icon: "palette" }
+  복지관:     { label: "복지관",     icon: "heart-handshake" }
+  공연장:     { label: "공연장",     icon: "theater" }
+  청년공간:   { label: "청년공간",   icon: "sparkles" }
+  스포츠센터: { label: "스포츠센터", icon: "dumbbell" }
+  문화회관:   { label: "문화회관",   icon: "theater" }
+  박물관:     { label: "박물관",     icon: "landmark" }
+  체육공원:   { label: "체육공원",   icon: "trees" }
+  복지센터:   { label: "복지센터",   icon: "heart-handshake" }
+  관광지:     { label: "관광지",     icon: "mountain" }
+  # 도메인 13종 (sample_domains[*].name과 1:1, properties는 metrics에서 자동 파생)
+  교통안전:   { label: "교통안전",   icon: "alert-triangle" }
+  상권:       { label: "상권",       icon: "store" }
+  대기환경:   { label: "대기환경",   icon: "wind" }
+  공공의료:   { label: "공공의료",   icon: "cross" }
+  교육인프라: { label: "교육인프라", icon: "graduation-cap" }
+  문화시설:   { label: "문화시설",   icon: "palette" }
+  복지시설:   { label: "복지시설",   icon: "heart-handshake" }
+  체육시설:   { label: "체육시설",   icon: "dumbbell" }
+  대중교통:   { label: "대중교통",   icon: "bus" }
+  주택:       { label: "주택",       icon: "home" }
+  수질환경:   { label: "수질환경",   icon: "droplets" }
+  공공안전:   { label: "공공안전",   icon: "shield" }
+  관광:       { label: "관광",       icon: "mountain" }
+
+# ── Link Type 문서화 (주석 전용, 코드 소비 없음) ────────────────
+# core.ts 고정 rel: 보유시설(시군→시설), 청년규모(시군→청년인구), 산업기반(시군→사업체)
+# sample_domains 파생 rel: 각 도메인의 relation 필드 참조
+#   교통위험·상권규모·대기질·의료기반·교육기반·문화기반·복지기반·
+#   체육기반·교통기반·주택기반·수질·안전기반·관광기반
+
 # data/samples/ JSON을 기반으로 생성할 도메인 노드/관계 정의
 # metrics가 정의된 도메인은 lib/ontology/core.ts가 선언형으로 집계·노드 생성한다.
 sample_domains:

@@ -1,5 +1,5 @@
 /**
- * 온톨로지 Palantir급 고도화용 공유 타입
+ * 온톨로지 방식 통합 데이터 플랫폼용 공유 타입
  * lib/ontology/* 및 components/ontology/*, app/api/ontology/* 에서 참조
  */
 
@@ -8,10 +8,11 @@ import type { OntologyNode, OntologyEdge } from '@/lib/ontology-utils'
 
 export type { OntologyNode, OntologyEdge }
 
-/** 그래프 전체 데이터 */
+/** 그래프 전체 데이터 (objectTypes는 GET /api/ontology 응답에서 병합됨) */
 export interface OntologyGraphData {
   nodes: OntologyNode[]
   edges: OntologyEdge[]
+  objectTypes?: Record<string, ObjectTypeConfig>
 }
 
 /** 레이아웃 종류 */
@@ -168,6 +169,24 @@ export interface DomainConfig {
   metrics?: DomainMetricConfig[]
 }
 
+/** Object Type 속성 값 타입 (v1: number/string 2종) */
+export type PropertyValueType = 'number' | 'string'
+
+/** Object Type 개별 속성 정의 */
+export interface PropertyConfig {
+  key: string
+  label: string
+  type: PropertyValueType
+}
+
+/** Object Type 정의 (object_types 항목) */
+export interface ObjectTypeConfig {
+  label: string
+  icon: string
+  /** 비어 있으면 프론트엔드는 기존 전체 키-값 나열로 폴백 */
+  properties: PropertyConfig[]
+}
+
 /** YAML 스키마 전체 구조 */
 export interface OntologySchemaConfig {
   facility_filter: string
@@ -175,6 +194,7 @@ export interface OntologySchemaConfig {
   sample_domains: Record<string, DomainConfig>
   actions: Record<string, OntologyActionConfig>
   keyword_mapping: Record<string, string[]>
+  object_types: Record<string, ObjectTypeConfig>
 }
 
 /** score_action_data RPC 반환 타입 */
