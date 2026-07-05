@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Card, Btn, Input, Textarea } from '@/components/ui'
 import { Check, Copy, X, Info, GitMerge, Link2, Pencil, Loader2, Trash2 } from 'lucide-react'
 import NodeProfile from '../NodeProfile'
@@ -97,6 +97,24 @@ export default function DetailPanel({
       .join(';')
   })
   const [editError, setEditError] = useState<string | null>(null)
+
+  /* ── 노드 전환 시 편집 폼 상태 재초기화 ── */
+  useEffect(() => {
+    const nextTypeProps = objectTypes?.[node.obj_type]?.properties ?? []
+    const nextInitialJsonb = propsToJsonb(node.props ?? '')
+    const nextValues: Record<string, string> = {}
+    for (const p of nextTypeProps) {
+      nextValues[p.key] = nextInitialJsonb[p.key] != null ? String(nextInitialJsonb[p.key]) : ''
+    }
+    const declared = new Set(nextTypeProps.map(p => p.key))
+    const nextExtra = Object.entries(nextInitialJsonb)
+      .filter(([k]) => !declared.has(k))
+      .map(([k, v]) => `${k}=${v}`)
+      .join(';')
+    setEditValues(nextValues)
+    setEditExtra(nextExtra)
+    setEditError(null)
+  }, [node.obj_id, node.obj_type, node.props, objectTypes])
 
   const handleSave = async () => {
     setEditError(null)
