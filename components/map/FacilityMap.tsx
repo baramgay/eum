@@ -113,7 +113,7 @@ export default function FacilityMap({ facilities }: Props) {
 
   const initialLayer: LayerMode = useMemo(() => {
     const param = searchParams?.get('layer')
-    return LAYERS.some(l => l.key === param) ? (param as LayerMode) : 'marker'
+    return LAYERS.some(l => l.key === param) ? (param as LayerMode) : 'cluster'
   }, [searchParams])
 
   const [activeTypes, setActiveTypes] = useState<Set<string>>(new Set(FTYPES))
