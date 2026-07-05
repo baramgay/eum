@@ -140,7 +140,7 @@ export default function NodeProfile({
       <div className="grid grid-cols-2 gap-3">
         <div className="bg-gray-50 dark:bg-gray-950 rounded-xl p-3 border border-gray-100 dark:border-gray-700 text-center">
           <div className="flex items-center justify-center gap-1 mb-1">
-            <ArrowUp className="w-3 h-3 text-blue-400" />
+            <ArrowUp className="w-3 h-3 text-indigo-400" />
             <p className="text-xs text-gray-500 dark:text-gray-400">입력 (상위)</p>
           </div>
           <p className="text-lg font-bold text-gray-800 dark:text-gray-200">{upstream.length}</p>
@@ -223,7 +223,7 @@ export default function NodeProfile({
                 <span className="text-[10px] text-gray-500 dark:text-gray-400 w-14 flex-shrink-0 truncate">{type}</span>
                 <div className="flex-1 bg-gray-100 dark:bg-gray-800 rounded-full h-1.5 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-blue-400 transition-all"
+                    className="h-full rounded-full bg-indigo-400 transition-all"
                     style={{ width: `${(count / maxNeighborCount) * 100}%` }}
                   />
                 </div>
@@ -238,7 +238,7 @@ export default function NodeProfile({
       <div>
         <div className="flex items-center justify-between mb-2">
           <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
-            <Database className="w-3.5 h-3.5 text-blue-500" />
+            <Database className="w-3.5 h-3.5 text-indigo-500" />
             관련 데이터셋
           </p>
           {!relatedLoading && <Badge variant="gray" size="sm">{filteredDatasets.length}개</Badge>}
@@ -250,7 +250,7 @@ export default function NodeProfile({
               <button
                 key={f}
                 onClick={() => setDsFilter(f)}
-                className={`text-[10px] px-2 py-0.5 rounded-full border transition-all ${dsFilter === f ? 'bg-blue-600 text-white border-blue-600' : 'border-gray-200 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:border-blue-300'}`}
+                className={`text-[10px] px-2 py-0.5 rounded-full border transition-all ${dsFilter === f ? 'bg-indigo-600 text-white border-indigo-600' : 'border-gray-200 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:border-indigo-300'}`}
               >
                 {f === 'all' ? '전체' : f === 'ai-ready' ? 'AI Ready' : '공개'}
               </button>
@@ -284,13 +284,13 @@ export default function NodeProfile({
               <li key={ds.dataset_id}>
                 <button
                   onClick={() => onDatasetClick?.(ds)}
-                  className="w-full flex items-center justify-between p-2 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-blue-50 dark:hover:bg-blue-950 transition-colors text-left"
+                  className="w-full flex items-center justify-between p-2 border border-gray-200 dark:border-gray-700 rounded-md hover:bg-indigo-50 dark:hover:bg-indigo-950 transition-colors text-left"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1 flex-wrap">
                       <p className="text-xs font-medium text-gray-800 dark:text-gray-200 truncate">{ds.title}</p>
                       {ds.ai_ready && <span className="text-[9px] px-1 py-0.5 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 rounded font-medium">AI</span>}
-                      {ds.is_open && <span className="text-[9px] px-1 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded font-medium">공개</span>}
+                      {ds.is_open && <span className="text-[9px] px-1 py-0.5 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 rounded font-medium">공개</span>}
                     </div>
                     <p className="text-[10px] text-gray-400 dark:text-gray-300">{ds.theme} · {ds.rows != null ? `${ds.rows.toLocaleString()}행` : '—'}</p>
                   </div>

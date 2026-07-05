@@ -1425,7 +1425,7 @@ export default function OntologyGraph({
 
         {/* BFS 경로 탐색 힌트 */}
         {pathStart && (
-          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 bg-blue-600/90 text-white text-xs px-3 py-1 rounded-full shadow-lg pointer-events-none">
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 bg-indigo-600/90 text-white text-xs px-3 py-1 rounded-full shadow-lg pointer-events-none">
             Shift+클릭으로 경로 탐색 종점 선택
           </div>
         )}
@@ -1618,7 +1618,7 @@ export default function OntologyGraph({
                         setSelected(n)
                         onSelectProp?.(n)
                       }}
-                      className="w-full text-left flex items-center gap-2 px-2 py-1 rounded hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors duration-150"
+                      className="w-full text-left flex items-center gap-2 px-2 py-1 rounded hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors duration-150"
                     >
                       <span
                         className="w-2.5 h-2.5 rounded-full flex-shrink-0"
