@@ -45,4 +45,9 @@ describe('jsonbToProps', () => {
   it('null/undefined 값은 빈 문자열로 직렬화한다', () => {
     expect(jsonbToProps({ a: null, b: undefined } as Record<string, unknown>)).toBe('a=;b=')
   })
+
+  it('객체 또는 배열 값은 오류를 던진다', () => {
+    expect(() => jsonbToProps({ a: { x: 1 } })).toThrow()
+    expect(() => jsonbToProps({ a: [1, 2] })).toThrow()
+  })
 })

@@ -27,11 +27,21 @@ export function propsToJsonb(props: string): Record<string, unknown> {
 export function jsonbToProps(obj: Record<string, unknown>): string {
   const parts: string[] = []
   for (const [key, value] of Object.entries(obj)) {
+    if (typeof value === 'object' && value !== null) {
+      throw new Error(`속성 "${key}"의 값은 객체 또는 배열을 지원하지 않습니다`)
+    }
     const v = value == null ? '' : String(value)
-    if (key.includes(';') || key.includes('=') || v.includes(';') || v.includes('=')) {
+    const trimmedKey = key.trim()
+    const trimmedV = v.trim()
+    if (
+      trimmedKey.includes(';') ||
+      trimmedKey.includes('=') ||
+      trimmedV.includes(';') ||
+      trimmedV.includes('=')
+    ) {
       throw new Error(`속성 "${key}"의 키 또는 값에 ';' 또는 '='를 사용할 수 없습니다`)
     }
-    parts.push(`${key}=${v}`)
+    parts.push(`${trimmedKey}=${trimmedV}`)
   }
   return parts.join(';')
 }
