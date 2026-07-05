@@ -7,6 +7,8 @@ import NodeProfile from '../NodeProfile'
 import toast from 'react-hot-toast'
 import type { OntologyNode } from '@/lib/ontology-utils'
 import type { RelatedDataset, ActionResult } from '../hooks/useOntologyData'
+import { propsToJsonb, jsonbToProps } from '@/lib/ontology/props-jsonb'
+import type { ObjectTypeConfig } from '@/lib/ontology/types'
 
 interface DetailPanelProps {
   node: OntologyNode
@@ -23,6 +25,7 @@ interface DetailPanelProps {
   onDatasetClick: (dataset: RelatedDataset) => void
   onNodeUpdated?: (updated: OntologyNode) => void
   onNodeDeleted?: (objId: string) => void
+  objectTypes?: Record<string, ObjectTypeConfig>
 }
 
 type Tab = 'info' | 'lineage' | 'related' | 'edit'
@@ -67,6 +70,7 @@ export default function DetailPanel({
   onDatasetClick,
   onNodeUpdated,
   onNodeDeleted,
+  objectTypes,
 }: DetailPanelProps) {
   const [tab, setTab] = useState<Tab>('info')
 
@@ -77,13 +81,45 @@ export default function DetailPanel({
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
+  /* ── 타입별 편집 폼 상태 ── */
+  const typeProps = objectTypes?.[node.obj_type]?.properties ?? []
+  const initialJsonb = useMemo(() => propsToJsonb(node.props ?? ''), [node.props])
+  const [editValues, setEditValues] = useState<Record<string, string>>(() => {
+    const out: Record<string, string> = {}
+    for (const p of typeProps) out[p.key] = initialJsonb[p.key] != null ? String(initialJsonb[p.key]) : ''
+    return out
+  })
+  const [editExtra, setEditExtra] = useState(() => {
+    const declared = new Set(typeProps.map(p => p.key))
+    return Object.entries(initialJsonb)
+      .filter(([k]) => !declared.has(k))
+      .map(([k, v]) => `${k}=${v}`)
+      .join(';')
+  })
+  const [editError, setEditError] = useState<string | null>(null)
+
   const handleSave = async () => {
+    setEditError(null)
+    let propsString = editProps
+    if (typeProps.length > 0) {
+      try {
+        const merged: Record<string, unknown> = {}
+        for (const p of typeProps) {
+          if (editValues[p.key] !== '' && editValues[p.key] !== undefined) merged[p.key] = editValues[p.key]
+        }
+        Object.assign(merged, propsToJsonb(editExtra))
+        propsString = jsonbToProps(merged)
+      } catch (e) {
+        setEditError(e instanceof Error ? e.message : String(e))
+        return
+      }
+    }
     setSaving(true)
     try {
       const res = await fetch(`/api/ontology/nodes/${encodeURIComponent(node.obj_id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: editLabel, obj_type: editObjType, props: editProps }),
+        body: JSON.stringify({ label: editLabel, obj_type: editObjType, props: propsString }),
       })
       if (!res.ok) { const d = await res.json(); throw new Error(d.error ?? '저장 실패') }
       const updated = await res.json()
@@ -189,6 +225,7 @@ export default function DetailPanel({
           onAiQuery={onAiQuery}
           onExploreNode={onExploreNode}
           onDatasetClick={onDatasetClick}
+          objectTypes={objectTypes}
         />
       )}
 
@@ -241,6 +278,7 @@ export default function DetailPanel({
           onAiQuery={onAiQuery}
           onExploreNode={onExploreNode}
           onDatasetClick={onDatasetClick}
+          objectTypes={objectTypes}
         />
       )}
 
@@ -265,17 +303,49 @@ export default function DetailPanel({
               className="w-full h-9 px-3 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          <div>
-            <label htmlFor="detail-edit-props" className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">속성 (Props)</label>
-            <Textarea
-              id="detail-edit-props"
-              value={editProps}
-              onChange={e => setEditProps(e.target.value)}
-              rows={4}
-              placeholder="key=value;key2=value2"
-              className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-            />
-          </div>
+          {typeProps.length > 0 ? (
+            <div className="space-y-2">
+              <p className="block text-xs font-medium text-gray-600 dark:text-gray-300">속성 ({objectTypes?.[node.obj_type]?.label ?? node.obj_type})</p>
+              {typeProps.map(p => (
+                <div key={p.key}>
+                  <label htmlFor={`detail-edit-prop-${p.key}`} className="block text-[10px] text-gray-500 dark:text-gray-400 mb-0.5">
+                    {p.label} <span className="font-mono text-gray-400">({p.key})</span>
+                  </label>
+                  <Input
+                    id={`detail-edit-prop-${p.key}`}
+                    type={p.type === 'number' ? 'number' : 'text'}
+                    value={editValues[p.key] ?? ''}
+                    onChange={e => setEditValues(prev => ({ ...prev, [p.key]: e.target.value }))}
+                    className="w-full h-8 px-3 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              ))}
+              <div>
+                <label htmlFor="detail-edit-extra" className="block text-[10px] text-gray-500 dark:text-gray-400 mb-0.5">기타 속성 (key=value;key2=value2)</label>
+                <Textarea
+                  id="detail-edit-extra"
+                  value={editExtra}
+                  onChange={e => setEditExtra(e.target.value)}
+                  rows={2}
+                  placeholder="key=value;key2=value2"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                />
+              </div>
+              {editError && <p className="text-xs text-red-600 dark:text-red-400">{editError}</p>}
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="detail-edit-props" className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">속성 (Props)</label>
+              <Textarea
+                id="detail-edit-props"
+                value={editProps}
+                onChange={e => setEditProps(e.target.value)}
+                rows={4}
+                placeholder="key=value;key2=value2"
+                className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+              />
+            </div>
+          )}
           <div className="flex gap-2 pt-1">
             <button
               onClick={handleSave}

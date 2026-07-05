@@ -146,6 +146,7 @@ export default function GraphTab({
               onDatasetClick={onDatasetClick}
               onNodeUpdated={onNodeUpdated}
               onNodeDeleted={onNodeDeleted}
+              objectTypes={graph?.objectTypes}
             />
           </>
         ) : selectedNode ? (
@@ -164,6 +165,7 @@ export default function GraphTab({
             onDatasetClick={onDatasetClick}
             onNodeUpdated={onNodeUpdated}
             onNodeDeleted={onNodeDeleted}
+            objectTypes={graph?.objectTypes}
           />
         ) : relatedLoading ? (
           <DetailSkeleton />

@@ -459,6 +459,7 @@ export default function NodeListTab({
               onAiQuery={onAiQuery}
               onExploreNode={onExploreNode}
               onDatasetClick={onDatasetClick}
+              objectTypes={graph?.objectTypes}
             />
           ) : (
             <Card className="text-center text-gray-400 dark:text-gray-300 py-10">
