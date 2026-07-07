@@ -17,6 +17,7 @@ import {
 import { extent } from 'd3-array'
 import { scaleLinear } from 'd3-scale'
 import { hierarchy, tree } from 'd3-hierarchy'
+import { quadtree, type Quadtree } from 'd3-quadtree'
 import dynamic from 'next/dynamic'
 import { Btn } from '@/components/ui'
 import { useTheme } from '@/components/theme/ThemeProvider'
@@ -375,39 +376,71 @@ export default function OntologyGraph({
     rafRef.current = requestAnimationFrame(drawFrame)
   }
 
+  // ── Hit testing 공간 인덱스 (노드 이동 시에만 재구축) ─────────────────────────
+  const EDGE_SAMPLE_STEP = 24 // 엣지를 24px 간격 표본점으로 분해해 색인
+  interface EdgeSample { x: number; y: number; linkIndex: number }
+  const nodeQtRef = useRef<Quadtree<SimNode> | null>(null)
+  const edgeQtRef = useRef<Quadtree<EdgeSample> | null>(null)
+  const hitDirtyRef = useRef(true)
+
+  function rebuildHitIndex() {
+    nodeQtRef.current = quadtree<SimNode>()
+      .x(n => n.x ?? 0)
+      .y(n => n.y ?? 0)
+      .addAll(nodesRef.current)
+
+    const samples: EdgeSample[] = []
+    linksRef.current.forEach((l, i) => {
+      const s = l.source as SimNode
+      const t = l.target as SimNode
+      const sx = s.x ?? 0, sy = s.y ?? 0, tx = t.x ?? 0, ty = t.y ?? 0
+      const len = Math.hypot(tx - sx, ty - sy)
+      const steps = Math.min(24, Math.max(1, Math.ceil(len / EDGE_SAMPLE_STEP)))
+      for (let k = 0; k <= steps; k++) {
+        const r = k / steps
+        samples.push({ x: sx + (tx - sx) * r, y: sy + (ty - sy) * r, linkIndex: i })
+      }
+    })
+    edgeQtRef.current = quadtree<EdgeSample>().x(p => p.x).y(p => p.y).addAll(samples)
+    hitDirtyRef.current = false
+  }
+
   // ── Hit testing ──────────────────────────────────────────────────────────────
   function getNodeAt(ex: number, ey: number): SimNode | null {
     const { k, x, y } = transformRef.current
     const wx = (ex - x) / k
     const wy = (ey - y) / k
-    return (
-      nodesRef.current.find(n => {
-        const dx = (n.x ?? 0) - wx
-        const dy = (n.y ?? 0) - wy
-        const r = baseNodeRadius(n) + 4
-        return dx * dx + dy * dy <= r * r
-      }) ?? null
-    )
+    if (hitDirtyRef.current || !nodeQtRef.current) rebuildHitIndex()
+    // 최대 노드 반경(시군 16 + degree 보정 6) + 히트 여유 4 이상을 커버하는 탐색 반경
+    const found = nodeQtRef.current!.find(wx, wy, 30)
+    if (!found) return null
+    const dx = (found.x ?? 0) - wx
+    const dy = (found.y ?? 0) - wy
+    const r = baseNodeRadius(found) + 4
+    return dx * dx + dy * dy <= r * r ? found : null
   }
 
   function getEdgeAt(ex: number, ey: number): { rel: string; weight: number } | null {
     const { k, x, y } = transformRef.current
     const wx = (ex - x) / k
     const wy = (ey - y) / k
+    if (hitDirtyRef.current || !edgeQtRef.current) rebuildHitIndex()
     const threshold = 8 / k
-    for (const l of linksRef.current) {
-      const src = l.source as SimNode
-      const tgt = l.target as SimNode
-      const sx = src.x ?? 0; const sy = src.y ?? 0
-      const tx2 = tgt.x ?? 0; const ty2 = tgt.y ?? 0
-      const dx = tx2 - sx; const dy = ty2 - sy
-      const len2 = dx * dx + dy * dy
-      if (len2 === 0) continue
-      const t = Math.max(0, Math.min(1, ((wx - sx) * dx + (wy - sy) * dy) / len2))
-      const px = sx + t * dx; const py = sy + t * dy
-      if (Math.hypot(wx - px, wy - py) < threshold) return { rel: l.rel, weight: l.weight ?? 1 }
-    }
-    return null
+    const sample = edgeQtRef.current!.find(wx, wy, threshold + EDGE_SAMPLE_STEP / 2)
+    if (!sample) return null
+    const l = linksRef.current[sample.linkIndex]
+    if (!l) return null
+    // 점-선분 정확 거리 재검증 (기존 공식 그대로)
+    const src = l.source as SimNode
+    const tgt = l.target as SimNode
+    const sx = src.x ?? 0; const sy = src.y ?? 0
+    const tx2 = tgt.x ?? 0; const ty2 = tgt.y ?? 0
+    const dx = tx2 - sx; const dy = ty2 - sy
+    const len2 = dx * dx + dy * dy
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((wx - sx) * dx + (wy - sy) * dy) / len2))
+    const px = sx + t * dx; const py = sy + t * dy
+    if (Math.hypot(wx - px, wy - py) >= threshold) return null
+    return { rel: l.rel, weight: l.weight ?? 1 }
   }
 
   // ── Main draw function ───────────────────────────────────────────────────────
@@ -821,6 +854,7 @@ export default function OntologyGraph({
     effectiveLayout: GraphLayoutType,
     workerPositions?: Map<string, { obj_id: string; x: number; y: number; vx?: number; vy?: number }>
   ) {
+    hitDirtyRef.current = true // 좌표가 확정되므로 히트테스트 공간 인덱스 무효화
     const nodeMap = new Map(simNodes.map(n => [n.obj_id, n]))
 
     if (effectiveLayout === 'force') {
@@ -996,6 +1030,7 @@ export default function OntologyGraph({
           const { k, x, y } = transformRef.current
           node.fx = (event.x - x) / k
           node.fy = (event.y - y) / k
+          hitDirtyRef.current = true // 물리 정지 상태 드래그도 히트테스트 인덱스 갱신
         })
         .on('end', event => {
           const node: SimNode | undefined = (event as any)._draggingNode
@@ -1162,6 +1197,7 @@ export default function OntologyGraph({
       }
 
       sim.on('tick', () => {
+        hitDirtyRef.current = true // 노드 좌표가 갱신되므로 히트테스트 인덱스 무효화
         scheduleFrame()
         const now = performance.now()
         if (now - lastMinimapUpdateRef.current > 250) {
