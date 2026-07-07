@@ -5,7 +5,7 @@ import type { OntologyNode } from '@/lib/ontology-utils'
 import type { GraphLayoutType, WorkspaceSnapshot } from '@/lib/ontology/types'
 import { SGG_OPTIONS } from '@/lib/regions'
 
-type Tab = '개요' | '그래프' | '노드 목록' | '분석' | '워크스페이스'
+type Tab = '개요' | '그래프' | '분석' | '편집' | '계보'
 
 const VALID_LAYOUTS: readonly GraphLayoutType[] = ['force', 'hierarchical', 'geo']
 

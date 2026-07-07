@@ -5,9 +5,7 @@ import { useRouter } from 'next/navigation'
 import {
   Network,
   Target,
-  List,
   Sparkles,
-  Database,
   AlertCircle,
   RefreshCw,
   LayoutGrid,
@@ -26,22 +24,18 @@ import { useOntologyFilters } from './hooks/useOntologyFilters'
 import { useOntologyWorkspace } from './hooks/useOntologyWorkspace'
 import dynamic from 'next/dynamic'
 import OverviewTab from './tabs/OverviewTab'
-import NodeListTab from './tabs/NodeListTab'
-import WorkspaceTab from './tabs/WorkspaceTab'
 import EditTab from './tabs/EditTab'
 const GraphTab = dynamic(() => import('./tabs/GraphTab'), { ssr: false })
 const AnalysisTab = dynamic(() => import('./tabs/AnalysisTab'), { ssr: false })
 const LineageTab = dynamic(() => import('./tabs/LineageTab'), { ssr: false })
 import ScenarioSelector from './ScenarioSelector'
 
-type Tab = '개요' | '그래프' | '노드 목록' | '분석' | '워크스페이스' | '편집' | '계보'
+type Tab = '개요' | '그래프' | '분석' | '편집' | '계보'
 
 const TABS: { key: Tab; label: string; icon: React.ElementType }[] = [
   { key: '개요', label: '개요', icon: Network },
   { key: '그래프', label: '그래프', icon: Target },
-  { key: '노드 목록', label: '노드 목록', icon: List },
   { key: '분석', label: '분석', icon: Sparkles },
-  { key: '워크스페이스', label: '워크스페이스', icon: Database },
   { key: '편집', label: '편집', icon: Pencil },
   { key: '계보', label: '계보', icon: GitBranch },
 ]
@@ -67,7 +61,7 @@ export default function OntologyClient() {
     runScoring,
   } = useOntologyData()
 
-  const { recentSearches, saveSearch, clearRecent } = useRecentSearches()
+  const { saveSearch } = useRecentSearches()
 
   const [activeTab, setActiveTab] = useState<Tab>('개요')
   const [layout, setLayout] = useState<GraphLayoutType>('force')
@@ -92,21 +86,7 @@ export default function OntologyClient() {
     setTypeFilter,
     activeRels,
     setActiveRels,
-    nodeSort,
-    setNodeSort,
-    showSearchDropdown,
-    setShowSearchDropdown,
-    searchInputRef,
-    searchWrapRef,
     degrees,
-    nodeTypes,
-    typeCounts,
-    filteredNodes,
-    sortedFilteredNodes,
-    searchSuggestions,
-    resetFilters,
-    selectAndSearch,
-    toggleType,
   } = useOntologyFilters(activeGraph, saveSearch)
 
   const { relatedDatasets, relatedLoading } = useRelatedDatasets(selectedNode)
@@ -195,8 +175,6 @@ export default function OntologyClient() {
     loadGraph,
   })
 
-  const sggName = sgg ? SGG_OPTIONS.find(o => o.code === sgg)?.name ?? sgg : ''
-
   return (
     <div className="space-y-5">
       <PageHeader
@@ -254,7 +232,7 @@ export default function OntologyClient() {
       )}
 
       {/* 시군 필터 (Supabase 그래프 전용 — 데모 모드에서는 숨김) */}
-      {activeTab !== '노드 목록' && !activeScenario && (
+      {!activeScenario && (
         <div className="flex items-center gap-2 flex-wrap">
           <Select
             value={sgg}
@@ -352,49 +330,8 @@ export default function OntologyClient() {
           activeScenario={activeScenario}
           onNodeUpdated={handleNodeUpdated}
           onNodeDeleted={handleNodeDeleted}
-        />
-      )}
-
-      {activeTab === '노드 목록' && !showScenarioSelector && (
-        <NodeListTab
-          graph={activeGraph}
-          loading={loading}
-          nodeSearch={nodeSearch}
-          setNodeSearch={setNodeSearch}
-          selectedNode={selectedNode}
-          setSelectedNode={setSelectedNode}
-          nodeSort={nodeSort}
-          setNodeSort={setNodeSort}
-          typeFilter={typeFilter}
-          setTypeFilter={setTypeFilter}
-          nodeTypes={nodeTypes}
-          typeCounts={typeCounts}
-          toggleType={toggleType}
-          sortedFilteredNodes={sortedFilteredNodes}
-          filteredNodes={filteredNodes}
-          searchSuggestions={searchSuggestions}
-          showSearchDropdown={showSearchDropdown}
-          setShowSearchDropdown={setShowSearchDropdown}
-          searchInputRef={searchInputRef}
-          searchWrapRef={searchWrapRef}
-          recentSearches={recentSearches}
-          clearRecent={clearRecent}
-          degrees={degrees}
-          resetFilters={resetFilters}
-          selectAndSearch={selectAndSearch}
-          onSwitchToGraph={() => setActiveTab('그래프')}
-          onAiQuery={handleAiQuery}
-          onCopyId={copyId}
-          copiedId={copiedId}
-          actionResult={actionResult}
-          relatedDatasets={relatedDatasets}
-          relatedLoading={relatedLoading}
-          onExploreNode={node => {
-            setSelectedNode(node)
-            setActiveTab('그래프')
-          }}
-          onDatasetClick={onDatasetClick}
-          onBuildOntology={buildOntology}
+          workspaceSnapshot={workspace.buildSnapshot()}
+          onLoadSnapshot={workspace.loadSnapshot}
         />
       )}
 
@@ -410,19 +347,6 @@ export default function OntologyClient() {
           analyticsResult={analyticsResult}
           onAnalyticsResult={setAnalyticsResult}
           onBuildOntology={buildOntology}
-        />
-      )}
-
-      {activeTab === '워크스페이스' && !showScenarioSelector && (
-        <WorkspaceTab
-          snapshot={workspace.buildSnapshot()}
-          onLoadSnapshot={workspace.loadSnapshot}
-          sggName={sggName}
-          layout={layout}
-          selectedNodeLabel={selectedNode?.label ?? ''}
-          activeTypeCount={typeFilter.length}
-          activeRelCount={activeRels.length}
-          nodeSearch={nodeSearch}
         />
       )}
 

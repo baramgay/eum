@@ -1,12 +1,15 @@
 'use client'
 
-import { Network } from 'lucide-react'
-import { Card, EmptyState, Skeleton } from '@/components/ui'
+import { useEffect, useRef, useState } from 'react'
+import { Network, FolderOpen } from 'lucide-react'
+import { Card, EmptyState, Skeleton, Btn } from '@/components/ui'
 import OntologyGraph from '../OntologyGraph'
 import GraphSearchBar from '../GraphSearchBar'
 import DetailPanel from '../panels/DetailPanel'
+import NodeListPanel from '../panels/NodeListPanel'
 import NodeKpiPanel from '../NodeKpiPanel'
-import type { OntologyGraphData, GraphLayoutType, AnalyticsResult } from '@/lib/ontology/types'
+import WorkspacePanel from '../WorkspacePanel'
+import type { OntologyGraphData, GraphLayoutType, AnalyticsResult, WorkspaceSnapshot } from '@/lib/ontology/types'
 import type { OntologyNode } from '@/lib/ontology-utils'
 import type { RelatedDataset, ActionResult } from '../hooks/useOntologyData'
 import type { ScenarioKey } from '@/lib/ontology/demo-graph-meta'
@@ -32,6 +35,8 @@ interface GraphTabProps {
   activeScenario?: ScenarioKey | null
   onNodeUpdated?: (node: OntologyNode) => void
   onNodeDeleted?: (objId: string) => void
+  workspaceSnapshot: WorkspaceSnapshot
+  onLoadSnapshot: (snapshot: WorkspaceSnapshot) => void
 }
 
 function GraphSkeleton() {
@@ -85,10 +90,34 @@ export default function GraphTab({
   activeScenario,
   onNodeUpdated,
   onNodeDeleted,
+  workspaceSnapshot,
+  onLoadSnapshot,
 }: GraphTabProps) {
+  const [showWorkspace, setShowWorkspace] = useState(false)
+  const workspaceRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (workspaceRef.current && !workspaceRef.current.contains(e.target as Node)) {
+        setShowWorkspace(false)
+      }
+    }
+    if (showWorkspace) document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [showWorkspace])
+
   return (
-    <div className="grid lg:grid-cols-3 gap-5 items-start">
-      <div className="lg:col-span-2 min-w-0">
+    <div className="grid lg:grid-cols-4 gap-5 items-start">
+      <div className="lg:col-span-1 min-w-0 order-2 lg:order-1">
+        <NodeListPanel
+          nodes={graph?.nodes ?? []}
+          edges={graph?.edges ?? []}
+          selectedId={selectedNode?.obj_id ?? null}
+          onSelect={onSelectNode}
+        />
+      </div>
+
+      <div className="lg:col-span-2 min-w-0 order-1 lg:order-2">
         {loading ? (
           <GraphSkeleton />
         ) : !graph?.nodes?.length ? (
@@ -102,11 +131,31 @@ export default function GraphTab({
           </div>
         ) : (
           <>
-            <GraphSearchBar
-              nodes={graph.nodes}
-              selectedNodeId={selectedNode?.obj_id ?? null}
-              onSelectNode={onSelectNode}
-            />
+            <div className="flex items-start gap-2">
+              <div className="flex-1 min-w-0">
+                <GraphSearchBar
+                  nodes={graph.nodes}
+                  selectedNodeId={selectedNode?.obj_id ?? null}
+                  onSelectNode={onSelectNode}
+                />
+              </div>
+              <div ref={workspaceRef} className="relative flex-shrink-0">
+                <Btn
+                  onClick={() => setShowWorkspace(v => !v)}
+                  variant="secondary"
+                  size="sm"
+                  title="현재 화면 상태 저장/불러오기"
+                  aria-expanded={showWorkspace}
+                >
+                  <FolderOpen className="w-3.5 h-3.5" /> 워크스페이스
+                </Btn>
+                {showWorkspace && (
+                  <div className="absolute right-0 top-10 z-50 w-[340px]" data-testid="workspace-popover">
+                    <WorkspacePanel snapshot={workspaceSnapshot} onLoad={onLoadSnapshot} />
+                  </div>
+                )}
+              </div>
+            </div>
             <OntologyGraph
               nodes={graph.nodes}
               edges={graph.edges ?? []}
@@ -123,7 +172,8 @@ export default function GraphTab({
           </>
         )}
       </div>
-      <div className="lg:col-span-1 min-w-0 space-y-4">
+
+      <div className="lg:col-span-1 min-w-0 space-y-4 order-3">
         {selectedNode && activeScenario ? (
           <>
             <NodeKpiPanel
