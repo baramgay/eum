@@ -7,6 +7,8 @@ import { SGG_OPTIONS } from '@/lib/regions'
 
 type Tab = '개요' | '그래프' | '노드 목록' | '분석' | '워크스페이스'
 
+const VALID_LAYOUTS: readonly GraphLayoutType[] = ['force', 'hierarchical', 'geo']
+
 interface UseOntologyWorkspaceArgs {
   graph: { nodes: OntologyNode[]; edges: unknown[] } | null
   sgg: string
@@ -59,7 +61,9 @@ export function useOntologyWorkspace({
   const loadSnapshot = useCallback(
     (snapshot: WorkspaceSnapshot) => {
       if (snapshot.sgg !== undefined) setSgg(snapshot.sgg ?? '')
-      if (snapshot.layout) setLayout(snapshot.layout)
+      if (snapshot.layout) {
+        setLayout(VALID_LAYOUTS.includes(snapshot.layout) ? snapshot.layout : 'force')
+      }
       if (snapshot.activeTypes) setTypeFilter(snapshot.activeTypes)
       if (snapshot.activeRels) setActiveRels(snapshot.activeRels)
       if (snapshot.nodeSearch !== undefined) setNodeSearch(snapshot.nodeSearch)

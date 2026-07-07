@@ -13,7 +13,6 @@ import {
   ZoomOut,
   RefreshCw,
   LayoutTemplate,
-  Map,
   HelpCircle,
 } from 'lucide-react'
 import { Btn, Input, Select } from '@/components/ui'
@@ -47,20 +46,12 @@ export interface GraphToolbarProps {
   years?: number[]
   yearFilter?: number | null
   onYearChange?: (year: number | null) => void
-  showMap?: boolean
-  onToggleMap?: () => void
 }
 
 const LAYOUT_OPTIONS: { value: GraphLayoutType; label: string; title: string }[] = [
-  { value: 'force',       label: 'Force',       title: '물리 기반 자동 배치' },
-  { value: 'cluster',     label: 'Cluster',     title: '시군별 군집화' },
-  { value: 'galaxy',      label: 'Galaxy',      title: '넓은 군집 배치' },
-  { value: 'circular',    label: 'Circular',    title: '원형 배치' },
-  { value: 'hierarchical',label: 'Hierarchical',title: '계층 트리 배치' },
-  { value: 'radial',      label: 'Radial',      title: '방사형 배치' },
-  { value: 'geo',         label: 'Geo',         title: '실제 지리좌표 배치' },
-  { value: 'time',        label: 'Time',        title: '시간축 배치' },
-  { value: 'lineage',     label: 'Lineage',     title: '계보 DAG 배치 (데이터 흐름)' },
+  { value: 'force',        label: '표준',   title: '물리 기반 자동 배치' },
+  { value: 'hierarchical', label: '계층',   title: '상하 구조 트리 배치' },
+  { value: 'geo',          label: '지도',   title: '실제 지리좌표 배치 + 지도 오버레이' },
 ]
 
 const LAYOUT_HELP = LAYOUT_OPTIONS
@@ -91,8 +82,6 @@ export default function GraphToolbar({
   years = [],
   yearFilter,
   onYearChange,
-  showMap = false,
-  onToggleMap,
 }: GraphToolbarProps) {
   const [showHelp, setShowHelp] = useState(false)
   const helpRef = useRef<HTMLDivElement>(null)
@@ -126,7 +115,9 @@ export default function GraphToolbar({
           title="레이아웃 방식을 선택합니다"
         >
           {LAYOUT_OPTIONS.map(o => (
-            <option key={o.value} value={o.value} title={o.title}>{o.label}</option>
+            <option key={o.value} value={o.value} title={o.title} disabled={o.value === 'geo' && geoNodeCount === 0}>
+              {o.label}
+            </option>
           ))}
         </Select>
 
@@ -219,25 +210,6 @@ export default function GraphToolbar({
         <Btn onClick={onToggleFullscreen} variant="secondary" size="sm" title="전체화면">
           {fullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
         </Btn>
-        <span
-          title={
-            geoNodeCount === 0
-              ? '좌표 속성(lat/lng)을 가진 노드가 없어 지도 오버레이를 사용할 수 없습니다'
-              : `지도 오버레이 ${showMap ? '끄기' : '켜기'} (좌표 보유 노드 ${geoNodeCount}개)`
-          }
-          className="inline-flex"
-        >
-          <Btn
-            onClick={onToggleMap}
-            variant={showMap ? 'primary' : 'secondary'}
-            size="sm"
-            disabled={geoNodeCount === 0}
-            aria-pressed={showMap}
-            aria-label="지도 오버레이 켜기/끄기"
-          >
-            <Map className="w-3.5 h-3.5" /> 지도
-          </Btn>
-        </span>
         <Btn onClick={onExportPng} loading={exporting} variant="secondary" size="sm" title="PNG 내보내기">
           <Camera className="w-3.5 h-3.5" /> PNG
         </Btn>

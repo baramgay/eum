@@ -1,5 +1,4 @@
 import {
-  radialToCartesian,
   computeLodLevel,
   lodStrokeWidth,
   nodeLabelOpacity,
@@ -10,12 +9,9 @@ import {
   extractYear,
   supportsLayout,
   computeClusterPositions,
-  computeCircularPositions,
   buildGeoGrid,
-  buildTimeAxis,
 } from '@/lib/ontology/layout-helpers'
 import type { OntologyNode, OntologyEdge } from '@/lib/ontology-utils'
-import type { GraphLayoutType } from '@/lib/ontology/types'
 
 function makeNode(obj_id: string, obj_type = '개체', props = '', label = obj_id): OntologyNode {
   return { obj_id, label, obj_type, props }
@@ -24,31 +20,6 @@ function makeNode(obj_id: string, obj_type = '개체', props = '', label = obj_i
 function makeEdge(src: string, dst: string, rel = '연결', weight = 1): OntologyEdge {
   return { src, dst, rel, weight }
 }
-
-describe('radialToCartesian', () => {
-  it('0 radian maps to top center', () => {
-    const p = radialToCartesian(0, 100)
-    expect(p.x).toBeCloseTo(0)
-    expect(p.y).toBeCloseTo(-100)
-  })
-
-  it('π/2 radian maps to right center', () => {
-    const p = radialToCartesian(Math.PI / 2, 100)
-    expect(p.x).toBeCloseTo(100)
-    expect(p.y).toBeCloseTo(0)
-  })
-
-  it('π radian maps to bottom center', () => {
-    const p = radialToCartesian(Math.PI, 50)
-    expect(p.x).toBeCloseTo(0)
-    expect(p.y).toBeCloseTo(50)
-  })
-
-  it('scales with radius', () => {
-    const p = radialToCartesian(Math.PI / 4, 10)
-    expect(Math.hypot(p.x, p.y)).toBeCloseTo(10)
-  })
-})
 
 describe('computeLodLevel', () => {
   it.each([
@@ -222,36 +193,20 @@ describe('cluster layouts', () => {
     const a1 = pos.get('child:A1')!
     expect(Math.hypot(a1.x - a.x, a1.y - a.y)).toBeGreaterThan(50)
   })
-
-  it('computeCircularPositions places 시군 on outer ring', () => {
-    const pos = computeCircularPositions(nodes, edges, 800, 600)
-    const a = pos.get('sigun:A')!
-    const cx = 400
-    const cy = 300
-    expect(Math.abs(Math.hypot(a.x - cx, a.y - cy) - Math.min(800, 600) * 0.42)).toBeLessThan(1)
-  })
 })
 
 describe('supportsLayout', () => {
-  it('returns true for force/hierarchical/radial regardless of data', () => {
-    const nodes = [makeNode('a')]
-    ;(['force', 'hierarchical', 'radial', 'cluster', 'galaxy', 'circular'] as GraphLayoutType[]).forEach(layout => {
-      expect(supportsLayout(layout, nodes)).toBe(true)
-    })
-  })
-
-  it('detects geo support', () => {
-    const noGeo = [makeNode('a')]
-    const withGeo = [makeNode('b', '개체', 'lat=37.5;lng=127.0')]
+  it('geo 레이아웃은 좌표 속성 노드가 있어야 지원한다', () => {
+    const geoNodes = [{ obj_id: 'a', obj_type: '시군', label: 'A', props: 'lat=35.2;lng=128.6' }] as OntologyNode[]
+    expect(supportsLayout('geo', geoNodes)).toBe(true)
+    const noGeo = [{ obj_id: 'b', obj_type: '정책', label: 'B', props: '' }] as OntologyNode[]
     expect(supportsLayout('geo', noGeo)).toBe(false)
-    expect(supportsLayout('geo', withGeo)).toBe(true)
   })
 
-  it('detects time support', () => {
-    const noTime = [makeNode('a')]
-    const withTime = [makeNode('b', '개체', 'year=2020')]
-    expect(supportsLayout('time', noTime)).toBe(false)
-    expect(supportsLayout('time', withTime)).toBe(true)
+  it('force와 hierarchical은 항상 지원한다', () => {
+    const nodes = [{ obj_id: 'a', obj_type: '정책', label: 'A', props: '' }] as OntologyNode[]
+    expect(supportsLayout('force', nodes)).toBe(true)
+    expect(supportsLayout('hierarchical', nodes)).toBe(true)
   })
 })
 
@@ -271,22 +226,5 @@ describe('buildGeoGrid', () => {
       expect(l.y1).toBeGreaterThanOrEqual(0)
       expect(l.y2).toBeLessThanOrEqual(600)
     })
-  })
-})
-
-describe('buildTimeAxis', () => {
-  it('creates year ticks and type ticks', () => {
-    const { ticks, xScale, yScale } = buildTimeAxis(800, 600, [2020, 2021, 2022], ['A', 'B'])
-    expect(ticks.some(t => t.type === 'year')).toBe(true)
-    expect(ticks.some(t => t.type === 'type')).toBe(true)
-    expect(xScale(2020)).toBe(100)
-    expect(xScale(2022)).toBe(700)
-    expect(yScale('A')).toBeGreaterThan(0)
-    expect(yScale('B')).toBeGreaterThan(0)
-  })
-
-  it('handles single year', () => {
-    const { xScale } = buildTimeAxis(800, 600, [2022], ['A'])
-    expect(xScale(2022)).toBe(400)
   })
 })

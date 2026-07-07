@@ -15,7 +15,7 @@ import {
   forceCollide,
 } from 'd3-force'
 import { extent } from 'd3-array'
-import { scaleLinear, scaleBand } from 'd3-scale'
+import { scaleLinear } from 'd3-scale'
 import { hierarchy, tree } from 'd3-hierarchy'
 import dynamic from 'next/dynamic'
 import { Btn } from '@/components/ui'
@@ -36,19 +36,15 @@ import type { GraphLayoutType, AnalyticsResult } from '@/lib/ontology/types'
 import {
   buildHierarchy,
   findRootNodeId,
-  radialToCartesian,
   extractGeoCoord,
   extractYear,
   supportsLayout,
   computeClusterPositions,
-  computeCircularPositions,
   nodeLabelOpacity,
   linkLabelOpacity,
   lodStrokeWidth,
   linkBaseOpacity,
   buildGeoGrid,
-  buildTimeAxis,
-  computeLineageLayout,
   bfsPath,
   findParentSigun,
 } from '@/lib/ontology/layout-helpers'
@@ -211,7 +207,6 @@ export default function OntologyGraph({
   useEffect(() => { themeRef.current = resolvedTheme }, [resolvedTheme])
 
   const [yearFilter, setYearFilter] = useState<number | null>(null)
-  const [showMap, setShowMap] = useState(false)
   const [tooltip, setTooltip] = useState<{ node: SimNode; x: number; y: number } | null>(null)
   const [pathStart, setPathStart] = useState<string | null>(null)
   const [highlightPath, setHighlightPath] = useState<Set<string>>(new Set())
@@ -328,6 +323,13 @@ export default function OntologyGraph({
     setShowNodeLabels,
     setShowRelLabels,
   } = state
+
+  // geo 레이아웃 선택 = 지도 오버레이 표시 (좌표 보유 노드가 있을 때만)
+  const geoNodeCount = useMemo(
+    () => viewNodes.reduce((acc, n) => acc + (extractGeoCoord(n.props) !== null ? 1 : 0), 0),
+    [viewNodes]
+  )
+  const showMap = layout === 'geo' && geoNodeCount > 0
 
   // 허브 노드 판정 임계값 — 평균 차수 초과 시 허브 색상 적용
   const hubDegreeThreshold = useMemo(() => {
@@ -486,29 +488,6 @@ export default function OntologyGraph({
       ctx.font = '10px sans-serif'
       ctx.textAlign = 'right'
       labels.forEach(l => ctx.fillText(l.text, l.x, l.y))
-    }
-
-    if ((layout as string) === 'time') {
-      const years = simNodes.map(n => extractYear(n.props)).filter((y): y is number => y != null)
-      const { ticks } = buildTimeAxis(width, height, years, simNodes.map(n => n.obj_type))
-      ctx.lineWidth = 1
-      ticks
-        .filter(t => t.type === 'year')
-        .forEach(t => {
-          ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)'
-          ctx.beginPath()
-          ctx.moveTo(t.x, 60)
-          ctx.lineTo(t.x, height - 60)
-          ctx.stroke()
-        })
-      ticks.forEach(t => {
-        ctx.fillStyle = isDark
-          ? (t.type === 'year' ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.25)')
-          : (t.type === 'year' ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.35)')
-        ctx.font = `${t.type === 'year' ? 10 : 9}px sans-serif`
-        ctx.textAlign = t.type === 'year' ? 'center' : 'right'
-        ctx.fillText(t.text, t.x, t.y)
-      })
     }
 
     // ── 4. Edges ─────────────────────────────────────────────────────────────
@@ -859,30 +838,6 @@ export default function OntologyGraph({
       return
     }
 
-    if (effectiveLayout === 'cluster' || effectiveLayout === 'galaxy') {
-      const positions = computeClusterPositions(
-        simNodes,
-        edges,
-        width,
-        height,
-        effectiveLayout === 'cluster' ? 85 : 130
-      )
-      positions.forEach((p, id) => {
-        const n = nodeMap.get(id)
-        if (n) { n.x = p.x; n.y = p.y }
-      })
-      return
-    }
-
-    if (effectiveLayout === 'circular') {
-      const positions = computeCircularPositions(simNodes, edges, width, height)
-      positions.forEach((p, id) => {
-        const n = nodeMap.get(id)
-        if (n) { n.x = p.x; n.y = p.y }
-      })
-      return
-    }
-
     if (effectiveLayout === 'hierarchical') {
       const rootId = findRootNodeId(simNodes, edges)
       const treeData = buildHierarchy(simNodes, edges, rootId)
@@ -892,24 +847,6 @@ export default function OntologyGraph({
       root.each((d: any) => {
         const n = nodeMap.get(d.data.id)
         if (n) { n.x = (d.x ?? 0) + 60; n.y = (d.y ?? 0) + 60 }
-      })
-      return
-    }
-
-    if (effectiveLayout === 'radial') {
-      const rootId = findRootNodeId(simNodes, edges)
-      const treeData = buildHierarchy(simNodes, edges, rootId)
-      const root = hierarchy(treeData as any)
-      const radius = Math.min(width, height) / 2 - 80
-      const treeLayout = tree().size([2 * Math.PI, radius]) as any
-      treeLayout(root)
-      root.each((d: any) => {
-        const n = nodeMap.get(d.data.id)
-        if (n) {
-          const p = radialToCartesian(d.x ?? 0, d.y ?? 0)
-          n.x = p.x + width / 2
-          n.y = p.y + height / 2
-        }
       })
       return
     }
@@ -933,32 +870,6 @@ export default function OntologyGraph({
           }
         })
       }
-      return
-    }
-
-    if (effectiveLayout === 'time') {
-      const withYear = simNodes.map(n => ({ n, year: extractYear(n.props) })).filter(x => x.year != null)
-      if (withYear.length > 0) {
-        const years = withYear.map(x => x.year as number)
-        const [minYear, maxYear] = extent(years) as [number, number]
-        const xScale = scaleLinear().domain([minYear, maxYear]).range([100, width - 100])
-        const yScale = scaleBand(simNodes.map(n => n.obj_type), [height - 80, 80]).padding(0.2)
-        withYear.forEach(({ n, year }) => {
-          const target = nodeMap.get(n.obj_id)
-          if (target && year != null) {
-            target.x = xScale(year)
-            target.y = (yScale(n.obj_type) ?? height / 2) + yScale.bandwidth() / 2
-          }
-        })
-      }
-    }
-
-    if (effectiveLayout === 'lineage') {
-      const positions = computeLineageLayout(simNodes, edges, width, height)
-      positions.forEach((p, id) => {
-        const n = nodeMap.get(id)
-        if (n) { n.x = p.x; n.y = p.y }
-      })
       return
     }
   }
@@ -1024,11 +935,8 @@ export default function OntologyGraph({
       parallelEdgeSetRef.current = edgePairSet
 
       let effectiveLayout = layout
-
-      if ((layout === 'geo' || layout === 'time') && !supportsLayout(layout, viewNodes)) {
-        console.warn(
-          `[OntologyGraph] layout '${layout}' requires ${layout === 'geo' ? 'lat/lng props' : 'year props'}, falling back to force`
-        )
+      if (layout === 'geo' && !supportsLayout(layout, viewNodes)) {
+        console.warn('[OntologyGraph] geo 레이아웃 미지원 데이터 - force로 대체')
         effectiveLayout = 'force'
       }
 
@@ -1208,14 +1116,14 @@ export default function OntologyGraph({
           edges.find(e => e.dst === d.obj_id && e.src.startsWith('sigun:'))?.src ??
           edges.find(e => e.src === d.obj_id && e.dst.startsWith('sigun:'))?.dst
         return clusterCenters.get(parent ?? '')?.x ?? width / 2
-      }).strength(0.06)
+      }).strength(0.08)
       const clusterForceY = forceY<SimNode>(d => {
         if (d.obj_type === '시군') return clusterCenters.get(d.obj_id)?.y ?? height / 2
         const parent =
           edges.find(e => e.dst === d.obj_id && e.src.startsWith('sigun:'))?.src ??
           edges.find(e => e.src === d.obj_id && e.dst.startsWith('sigun:'))?.dst
         return clusterCenters.get(parent ?? '')?.y ?? height / 2
-      }).strength(0.06)
+      }).strength(0.08)
 
       const sim = forceSimulation<SimNode>(simNodes)
 
@@ -1223,7 +1131,7 @@ export default function OntologyGraph({
         const linkDistance = Math.min(180, Math.max(45, 700 / Math.sqrt(simNodes.length)))
         sim
           .force('link', forceLink<SimNode, SimLink>(simLinks).id(d => d.obj_id).distance(linkDistance).strength(0.5))
-          .force('charge', forceManyBody<SimNode>().strength(-900).distanceMax(280))
+          .force('charge', forceManyBody<SimNode>().strength(-400).distanceMax(400))
           .force('center', forceCenter(width / 2, height / 2).strength(0.03))
           .force('clusterX', clusterForceX)
           .force('clusterY', clusterForceY)
@@ -1231,7 +1139,7 @@ export default function OntologyGraph({
             'collide',
             forceCollide<SimNode>(d => {
               const base = d.obj_type === '시군' ? 18 : 9
-              return base + Math.min((d.degree ?? 0) * 0.5, 5) + 4
+              return base + Math.min((d.degree ?? 0) * 0.5, 5) + 6
             }).iterations(3)
           )
           .alphaDecay(0.02)
@@ -1347,8 +1255,6 @@ export default function OntologyGraph({
         years={allYears}
         yearFilter={yearFilter}
         onYearChange={setYearFilter}
-        showMap={showMap}
-        onToggleMap={() => setShowMap(p => !p)}
       />
 
       <div

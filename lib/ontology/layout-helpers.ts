@@ -11,14 +11,6 @@ export interface Point {
   y: number
 }
 
-/** 극좌표 → 직교좌표 변환 (d3.tree radial 좌표계용) */
-export function radialToCartesian(angle: number, radius: number): Point {
-  return {
-    x: radius * Math.cos(angle - Math.PI / 2),
-    y: radius * Math.sin(angle - Math.PI / 2),
-  }
-}
-
 /** 줌 스케일 k 에 따른 LOD 레벨 */
 export type LodLevel = 'full' | 'medium' | 'low' | 'minimal'
 
@@ -152,37 +144,6 @@ export function computeClusterPositions(
   return map
 }
 
-/** 원형 레이아웃: 시군은 외곽, 도메인 노드는 내/외곽 분산 */
-export function computeCircularPositions(
-  nodes: OntologyNode[],
-  edges: OntologyEdge[],
-  width: number,
-  height: number
-): Map<string, Point> {
-  const siguns = nodes.filter(n => n.obj_type === '시군').map(n => n.obj_id)
-  const cx = width / 2
-  const cy = height / 2
-  const outerR = Math.min(width, height) * 0.42
-  const innerR = Math.min(width, height) * 0.22
-  const map = new Map<string, Point>()
-
-  siguns.forEach((id, i) => {
-    const angle = (2 * Math.PI * i) / Math.max(siguns.length, 1) - Math.PI / 2
-    map.set(id, { x: cx + outerR * Math.cos(angle), y: cy + outerR * Math.sin(angle) })
-  })
-
-  const others = nodes.filter(n => n.obj_type !== '시군')
-  others.forEach((n, i) => {
-    const p = findParentSigun(n.obj_id, edges)
-    const baseAngle = p ? Math.atan2((map.get(p)?.y ?? cy) - cy, (map.get(p)?.x ?? cx) - cx) : 0
-    const offset = (i % 2 === 0 ? 1 : -1) * (Math.PI / 6) * (1 + (i % 5) * 0.15)
-    const angle = baseAngle + offset
-    const r = innerR + (i % 3) * 35
-    map.set(n.obj_id, { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) })
-  })
-  return map
-}
-
 /** 노드 차수가 가장 높은 노드를 루트로 선택 (동률 시 첫 번째) */
 export function findRootNodeId(nodes: OntologyNode[], edges: OntologyEdge[]): string | null {
   if (nodes.length === 0) return null
@@ -268,13 +229,9 @@ export function extractYear(props: string): number | null {
   return y
 }
 
-/** 특정 레이아웃이 데이터를 요구하는지, 충족 여부 */
-export function supportsLayout(
-  layout: GraphLayoutType,
-  nodes: OntologyNode[]
-): boolean {
+/** 레이아웃별 지원 여부: geo는 좌표 속성 노드가 1개 이상 있어야 한다 */
+export function supportsLayout(layout: GraphLayoutType, nodes: OntologyNode[]): boolean {
   if (layout === 'geo') return nodes.some(n => extractGeoCoord(n.props) !== null)
-  if (layout === 'time') return nodes.some(n => extractYear(n.props) !== null)
   return true
 }
 
@@ -303,114 +260,6 @@ export function buildGeoGrid(width: number, height: number, steps = 5): { lines:
   }
   labels.push({ x: width - 12, y: height - 12, text: 'Geo' })
   return { lines, labels }
-}
-
-/** Time 레이아웃용 연도 눈금/타입 눈금 */
-export interface TimeTick {
-  x: number
-  y: number
-  text: string
-  type: 'year' | 'type'
-}
-export function buildTimeAxis(
-  width: number,
-  height: number,
-  years: number[],
-  types: string[]
-): { ticks: TimeTick[]; xScale: (y: number) => number; yScale: (t: string) => number } {
-  const uniqueYears = Array.from(new Set(years)).sort((a, b) => a - b)
-  const uniqueTypes = Array.from(new Set(types)).sort((a, b) => a.localeCompare(b, 'ko'))
-  const xScale = (y: number) => {
-    if (uniqueYears.length <= 1) return width / 2
-    const [min, max] = [uniqueYears[0], uniqueYears[uniqueYears.length - 1]]
-    return 100 + ((y - min) / (max - min)) * (width - 200)
-  }
-  const bandHeight = uniqueTypes.length > 0 ? (height - 160) / uniqueTypes.length : height - 160
-  const yScale = (t: string) => {
-    const i = uniqueTypes.indexOf(t)
-    if (i === -1) return height / 2
-    return 80 + i * bandHeight
-  }
-  const ticks: TimeTick[] = []
-  uniqueYears.forEach(y => {
-    ticks.push({ x: xScale(y), y: height - 40, text: String(y), type: 'year' })
-  })
-  uniqueTypes.forEach(t => {
-    ticks.push({ x: 40, y: yScale(t) + bandHeight / 2, text: t, type: 'type' })
-  })
-  return { ticks, xScale, yScale }
-}
-
-/**
- * Kahn's topological sort → left-to-right DAG layout (Sugiyama-style)
- * Handles cycles by falling back to degree-based ordering
- */
-export function computeLineageLayout(
-  nodes: OntologyNode[],
-  edges: OntologyEdge[],
-  width: number,
-  height: number
-): Map<string, { x: number; y: number }> {
-  const positions = new Map<string, { x: number; y: number }>()
-  if (nodes.length === 0) return positions
-
-  // Build adjacency + in-degree
-  const inDegree = new Map<string, number>()
-  const outAdj = new Map<string, string[]>()
-  nodes.forEach(n => { inDegree.set(n.obj_id, 0); outAdj.set(n.obj_id, []) })
-  edges.forEach(e => {
-    if (!inDegree.has(e.dst) || !outAdj.has(e.src)) return
-    inDegree.set(e.dst, (inDegree.get(e.dst) ?? 0) + 1)
-    outAdj.get(e.src)!.push(e.dst)
-  })
-
-  // Kahn's BFS topological sort
-  const layer = new Map<string, number>()
-  const queue: string[] = []
-  inDegree.forEach((deg, id) => { if (deg === 0) queue.push(id) })
-
-  let processed = 0
-  while (queue.length > 0) {
-    const id = queue.shift()!
-    processed++
-    const currentLayer = layer.get(id) ?? 0
-    outAdj.get(id)?.forEach(dst => {
-      layer.set(dst, Math.max(layer.get(dst) ?? 0, currentLayer + 1))
-      inDegree.set(dst, (inDegree.get(dst) ?? 1) - 1)
-      if (inDegree.get(dst) === 0) queue.push(dst)
-    })
-  }
-
-  // Fallback for cycle nodes: assign layer 0
-  if (processed < nodes.length) {
-    nodes.forEach(n => {
-      if (!layer.has(n.obj_id)) layer.set(n.obj_id, 0)
-    })
-  }
-
-  // Group by layer
-  const byLayer = new Map<number, string[]>()
-  nodes.forEach(n => {
-    const l = layer.get(n.obj_id) ?? 0
-    if (!byLayer.has(l)) byLayer.set(l, [])
-    byLayer.get(l)!.push(n.obj_id)
-  })
-
-  const maxLayer = Math.max(...Array.from(byLayer.keys()), 0)
-  const xPadding = 80
-  const yPadding = 60
-  const layerWidth = maxLayer > 0 ? (width - xPadding * 2) / maxLayer : width - xPadding * 2
-
-  byLayer.forEach((ids, l) => {
-    const count = ids.length
-    const x = xPadding + l * layerWidth
-    ids.forEach((id, i) => {
-      const y = yPadding + ((i + 0.5) / count) * (height - yPadding * 2)
-      positions.set(id, { x, y })
-    })
-  })
-
-  return positions
 }
 
 /** BFS shortest path between two nodes (undirected) */

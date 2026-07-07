@@ -36,7 +36,7 @@ describe('workspace helpers', () => {
     })
 
     it('passes through object snapshot', () => {
-      const snapshot = { layout: 'radial' } as WorkspaceSnapshot
+      const snapshot = { layout: 'hierarchical' } as WorkspaceSnapshot
       expect(parseSnapshot(snapshot)).toEqual(snapshot)
     })
   })
@@ -107,7 +107,7 @@ describe('workspace helpers', () => {
         id: 'ws-3',
         user_id: 'u-1',
         name: '수정된 워크스페이스',
-        snapshot: { layout: 'radial' },
+        snapshot: { layout: 'hierarchical' },
         created_at: '2026-01-03T00:00:00Z',
         updated_at: '2026-01-03T12:00:00Z',
       }
