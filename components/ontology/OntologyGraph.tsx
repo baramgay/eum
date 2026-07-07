@@ -67,6 +67,14 @@ const DEFAULT_NODE_COLOR = '#94A3B8'
 const DEFAULT_EDGE_COLOR = '#CBD5E1'
 const WORKER_THRESHOLD = 800
 
+// 엣지 히트 인덱스: 엣지를 EDGE_SAMPLE_STEP(px) 간격 표본점으로 분해해 색인.
+// 표본 개수는 MAX_EDGE_SAMPLES로 상한(성능 보호) — 상한에 걸리면 실제 표본 간격이
+// EDGE_SAMPLE_STEP보다 커지므로, getEdgeAt의 탐색 반경은 반드시 실제 간격(스팬별
+// maxSampleSpacingRef)을 반영해야 긴 엣지에서 표본 누락(hit-miss)이 없다.
+const EDGE_SAMPLE_STEP = 24
+const MAX_EDGE_SAMPLES = 24
+interface EdgeSample { x: number; y: number; linkIndex: number }
+
 const ACCENT_COLOR = '#6366F1'
 const HUB_NODE_COLOR = '#94A3B8'
 const NORMAL_NODE_COLOR = '#CBD5E1'
@@ -377,11 +385,12 @@ export default function OntologyGraph({
   }
 
   // ── Hit testing 공간 인덱스 (노드 이동 시에만 재구축) ─────────────────────────
-  const EDGE_SAMPLE_STEP = 24 // 엣지를 24px 간격 표본점으로 분해해 색인
-  interface EdgeSample { x: number; y: number; linkIndex: number }
   const nodeQtRef = useRef<Quadtree<SimNode> | null>(null)
   const edgeQtRef = useRef<Quadtree<EdgeSample> | null>(null)
   const hitDirtyRef = useRef(true)
+  // 이번 rebuild에서 실제로 사용된 엣지 표본 간격의 최댓값 (steps가 MAX_EDGE_SAMPLES에
+  // 막혀 EDGE_SAMPLE_STEP보다 커질 수 있으므로, getEdgeAt 탐색 반경 계산에 반드시 반영)
+  const maxSampleSpacingRef = useRef(EDGE_SAMPLE_STEP)
 
   function rebuildHitIndex() {
     nodeQtRef.current = quadtree<SimNode>()
@@ -390,18 +399,22 @@ export default function OntologyGraph({
       .addAll(nodesRef.current)
 
     const samples: EdgeSample[] = []
+    let maxSpacing = EDGE_SAMPLE_STEP
     linksRef.current.forEach((l, i) => {
       const s = l.source as SimNode
       const t = l.target as SimNode
       const sx = s.x ?? 0, sy = s.y ?? 0, tx = t.x ?? 0, ty = t.y ?? 0
       const len = Math.hypot(tx - sx, ty - sy)
-      const steps = Math.min(24, Math.max(1, Math.ceil(len / EDGE_SAMPLE_STEP)))
+      const steps = Math.min(MAX_EDGE_SAMPLES, Math.max(1, Math.ceil(len / EDGE_SAMPLE_STEP)))
+      const actualSpacing = steps > 0 ? len / steps : 0
+      if (actualSpacing > maxSpacing) maxSpacing = actualSpacing
       for (let k = 0; k <= steps; k++) {
         const r = k / steps
         samples.push({ x: sx + (tx - sx) * r, y: sy + (ty - sy) * r, linkIndex: i })
       }
     })
     edgeQtRef.current = quadtree<EdgeSample>().x(p => p.x).y(p => p.y).addAll(samples)
+    maxSampleSpacingRef.current = maxSpacing
     hitDirtyRef.current = false
   }
 
@@ -426,7 +439,7 @@ export default function OntologyGraph({
     const wy = (ey - y) / k
     if (hitDirtyRef.current || !edgeQtRef.current) rebuildHitIndex()
     const threshold = 8 / k
-    const sample = edgeQtRef.current!.find(wx, wy, threshold + EDGE_SAMPLE_STEP / 2)
+    const sample = edgeQtRef.current!.find(wx, wy, threshold + maxSampleSpacingRef.current / 2)
     if (!sample) return null
     const l = linksRef.current[sample.linkIndex]
     if (!l) return null
