@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react'
 import { Card, Btn, Input, Textarea } from '@/components/ui'
-import { Check, Copy, X, Info, GitMerge, Link2, Pencil, Loader2, Trash2 } from 'lucide-react'
+import { Check, Copy, X, Info, GitMerge, Pencil, Loader2, Trash2 } from 'lucide-react'
 import NodeProfile from '../NodeProfile'
 import toast from 'react-hot-toast'
 import type { OntologyNode } from '@/lib/ontology-utils'
@@ -28,7 +28,7 @@ interface DetailPanelProps {
   objectTypes?: Record<string, ObjectTypeConfig>
 }
 
-type Tab = 'info' | 'lineage' | 'related' | 'edit'
+type Tab = 'info' | 'lineage' | 'edit'
 
 function buildLineageChain(
   nodeId: string,
@@ -183,7 +183,6 @@ export default function DetailPanel({
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'info', label: '정보', icon: <Info className="w-3 h-3" /> },
     { id: 'lineage', label: '계보', icon: <GitMerge className="w-3 h-3" /> },
-    { id: 'related', label: '관련', icon: <Link2 className="w-3 h-3" /> },
     { id: 'edit', label: '편집', icon: <Pencil className="w-3 h-3" /> },
   ]
 
@@ -287,20 +286,6 @@ export default function DetailPanel({
             )}
           </div>
         </div>
-      )}
-
-      {tab === 'related' && (
-        <NodeProfile
-          node={node}
-          edges={graphEdges}
-          nodes={graphNodes}
-          relatedDatasets={relatedDatasets}
-          relatedLoading={relatedLoading}
-          onAiQuery={onAiQuery}
-          onExploreNode={onExploreNode}
-          onDatasetClick={onDatasetClick}
-          objectTypes={objectTypes}
-        />
       )}
 
       {tab === 'edit' && (
