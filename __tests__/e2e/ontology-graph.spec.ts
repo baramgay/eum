@@ -15,10 +15,14 @@ test.describe('온톨로지 그래프 인터랙션', () => {
   test('온톨로지 탭이 모두 표시된다', async ({ page }) => {
     await expect(page.getByRole('button', { name: '개요' })).toBeVisible()
     await expect(page.getByRole('button', { name: '그래프', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: '노드 목록' })).toBeVisible()
     await expect(page.getByRole('button', { name: '분석', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: '워크스페이스' })).toBeVisible()
     await expect(page.getByRole('button', { name: '편집' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '계보' })).toBeVisible()
+  })
+
+  test('제거된 탭(노드 목록·워크스페이스)이 표시되지 않는다', async ({ page }) => {
+    await expect(page.getByRole('button', { name: '노드 목록' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '워크스페이스' }).and(page.locator('nav button'))).toHaveCount(0)
   })
 
   test('그래프 탭 클릭 시 그래프 영역으로 전환된다', async ({ page }) => {
@@ -42,13 +46,10 @@ test.describe('온톨로지 그래프 인터랙션', () => {
     await expect(page.getByRole('button', { name: '온톨로지 재구축' })).toBeVisible()
   })
 
-  test('노드 목록 탭으로 전환하면 노드 목록 영역이 표시된다', async ({ page }) => {
-    await page.getByRole('button', { name: '노드 목록' }).click()
-    await page.waitForLoadState('domcontentloaded')
-
-    // 노드 목록 탭 활성화 확인 (노드 검색 또는 관련 UI)
-    const nodeListArea = page.getByRole('button', { name: '노드 목록' })
-    await expect(nodeListArea).toHaveClass(/text-indigo/)
+  test('그래프 탭에 노드 목록 패널이 표시된다', async ({ page }) => {
+    await page.getByRole('button', { name: '그래프', exact: true }).click()
+    await page.waitForTimeout(1000)
+    await expect(page.getByTestId('node-list-panel')).toBeVisible()
   })
 
   test('분석 탭으로 전환할 수 있다', async ({ page }) => {
@@ -75,12 +76,14 @@ test.describe('온톨로지 그래프 인터랙션', () => {
     }
   })
 
-  test('워크스페이스 탭으로 전환할 수 있다', async ({ page }) => {
-    await page.getByRole('button', { name: '워크스페이스' }).click()
-    await page.waitForLoadState('domcontentloaded')
-
-    const wsTab = page.getByRole('button', { name: '워크스페이스' })
-    await expect(wsTab).toHaveClass(/text-indigo/)
+  test('그래프 탭에서 워크스페이스 팝오버를 열 수 있다', async ({ page }) => {
+    await page.getByRole('button', { name: '그래프', exact: true }).click()
+    await page.waitForTimeout(1000)
+    const wsButton = page.getByRole('button', { name: '워크스페이스' })
+    if (await wsButton.isVisible()) {
+      await wsButton.click()
+      await expect(page.getByTestId('workspace-popover')).toBeVisible()
+    }
   })
 
   test('편집 탭으로 전환할 수 있다', async ({ page }) => {
