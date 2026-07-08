@@ -13,7 +13,6 @@ export interface ScenarioMeta {
   icon: string
   dataSources: string[]
   analysisType: 'centrality' | 'community' | 'anomaly'
-  layout: 'cluster' | 'radial' | 'force' | 'geo'
   nodeCount: string
   edgeCount: string
   accentColor: string
@@ -27,7 +26,6 @@ export const SCENARIO_META: ScenarioMeta[] = [
     icon: '👥',
     dataSources: ['청년인구 샘플'],
     analysisType: 'centrality',
-    layout: 'cluster',
     nodeCount: '18개 시군',
     edgeCount: '최대 54개',
     accentColor: '#EF4444',
@@ -39,7 +37,6 @@ export const SCENARIO_META: ScenarioMeta[] = [
     icon: '🏥',
     dataSources: ['복지', '의료', '문화', '체육 샘플'],
     analysisType: 'anomaly',
-    layout: 'radial',
     nodeCount: '22개',
     edgeCount: '72개',
     accentColor: '#3B82F6',
@@ -51,7 +48,6 @@ export const SCENARIO_META: ScenarioMeta[] = [
     icon: '🏭',
     dataSources: ['사업체', '대중교통 샘플'],
     analysisType: 'community',
-    layout: 'force',
     nodeCount: '26개',
     edgeCount: '90개',
     accentColor: '#10B981',
@@ -63,7 +59,6 @@ export const SCENARIO_META: ScenarioMeta[] = [
     icon: '⚠️',
     dataSources: ['대기질', '수질', '교통사고', '화재안전 샘플'],
     analysisType: 'anomaly',
-    layout: 'geo',
     nodeCount: '18개 시군',
     edgeCount: '인접 관계',
     accentColor: '#F59E0B',

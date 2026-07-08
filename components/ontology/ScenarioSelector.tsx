@@ -14,12 +14,6 @@ const ANALYSIS_LABEL: Record<string, string> = {
   community: '커뮤니티 탐지',
   anomaly: '이상탐지',
 }
-const LAYOUT_LABEL: Record<string, string> = {
-  cluster: 'Cluster 레이아웃',
-  radial: 'Radial 레이아웃',
-  force: 'Force 레이아웃',
-  geo: 'Geo Grid 레이아웃',
-}
 const ACCENT_BG: Record<string, string> = {
   '#EF4444': 'from-red-500 to-orange-500',
   '#3B82F6': 'from-blue-500 to-indigo-500',
@@ -62,9 +56,6 @@ export default function ScenarioSelector({ onSelect, onFreeExplore, loading }: S
                 ))}
                 <span className="text-[11px] px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border border-purple-100 dark:border-purple-800">
                   {ANALYSIS_LABEL[s.analysisType]}
-                </span>
-                <span className="text-[11px] px-2 py-0.5 rounded bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border border-green-100 dark:border-green-800">
-                  {LAYOUT_LABEL[s.layout]}
                 </span>
               </div>
 
