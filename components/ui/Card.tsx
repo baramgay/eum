@@ -9,8 +9,9 @@ interface CardProps {
   onClick?: () => void
   style?: React.CSSProperties
   draggable?: boolean
+  'data-testid'?: string
 }
-export default function Card({ children, className = '', padding = 'md', hover, onClick, style, draggable }: CardProps) {
+export default function Card({ children, className = '', padding = 'md', hover, onClick, style, draggable, ...rest }: CardProps) {
   const padMap = { sm: 'p-4', md: 'p-5', lg: 'p-6' }
   const [isDragging, setIsDragging] = useState(false)
   return (
@@ -24,6 +25,7 @@ export default function Card({ children, className = '', padding = 'md', hover, 
       draggable={draggable}
       onDragStart={draggable ? e => { e.dataTransfer.effectAllowed = 'move'; setIsDragging(true) } : undefined}
       onDragEnd={draggable ? () => setIsDragging(false) : undefined}
+      {...rest}
     >
       {children}
     </div>
