@@ -146,11 +146,12 @@ export default function GraphTab({
                   size="sm"
                   title="현재 화면 상태 저장/불러오기"
                   aria-expanded={showWorkspace}
+                  aria-controls="workspace-popover"
                 >
                   <FolderOpen className="w-3.5 h-3.5" /> 워크스페이스
                 </Btn>
                 {showWorkspace && (
-                  <div className="absolute right-0 top-10 z-50 w-[340px]" data-testid="workspace-popover">
+                  <div id="workspace-popover" className="absolute right-0 top-10 z-50 w-[340px]" data-testid="workspace-popover">
                     <WorkspacePanel snapshot={workspaceSnapshot} onLoad={onLoadSnapshot} />
                   </div>
                 )}

@@ -147,6 +147,7 @@ export default function GraphToolbar({
             size="sm"
             title="물리·라벨·필터 등 표시 옵션"
             aria-expanded={showOptions}
+            aria-controls="display-options-popover"
             data-testid="display-options-button"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" /> 표시 옵션
@@ -154,6 +155,7 @@ export default function GraphToolbar({
 
           {showOptions && (
             <div
+              id="display-options-popover"
               className="absolute right-0 top-9 z-50 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-4 w-[300px] space-y-4"
               data-testid="display-options-popover"
             >
