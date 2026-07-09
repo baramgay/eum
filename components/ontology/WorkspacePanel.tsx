@@ -138,6 +138,7 @@ export default function WorkspacePanel({ snapshot, onLoad }: WorkspacePanelProps
           (workspaces ?? []).map(ws => (
             <div
               key={ws.id}
+              data-testid={`workspace-row-${ws.id}`}
               className="flex items-center justify-between gap-2 p-3 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
             >
               {editingId === ws.id ? (
