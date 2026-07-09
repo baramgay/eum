@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { Search, List } from 'lucide-react'
 import { Card, Badge, Input } from '@/components/ui'
 import type { OntologyNode, OntologyEdge } from '@/lib/ontology-utils'
+import { computeDegrees } from '@/lib/ontology-utils'
 
 interface NodeListPanelProps {
   nodes: OntologyNode[]
@@ -19,14 +20,7 @@ export default function NodeListPanel({ nodes, edges, selectedId, onSelect }: No
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [limit, setLimit] = useState(PAGE_SIZE)
 
-  const degrees = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const e of edges) {
-      map.set(e.src, (map.get(e.src) ?? 0) + 1)
-      map.set(e.dst, (map.get(e.dst) ?? 0) + 1)
-    }
-    return map
-  }, [edges])
+  const degrees = useMemo(() => computeDegrees(nodes, edges), [nodes, edges])
 
   const typeCounts = useMemo(() => {
     const map = new Map<string, number>()
