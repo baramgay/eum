@@ -56,7 +56,8 @@ export async function buildDynamicTools(supabase: SupabaseClient): Promise<ToolD
       type: 'function',
       function: {
         name: 'query_dataset',
-        description: '경남 공공데이터에서 사용자의 의도에 맞는 데이터를 조회합니다.',
+        description:
+          '경남 공공데이터에서 의도 기반 조회를 수행합니다. 정착잠재·청년인구·사업체·시설·소득 등 정형 질의에 사용하세요.',
         parameters: {
           type: 'object',
           properties: {
@@ -80,12 +81,13 @@ export async function buildDynamicTools(supabase: SupabaseClient): Promise<ToolD
       type: 'function',
       function: {
         name: 'list_datasets',
-        description: '카탈로그에서 ai_ready=true인 데이터셋 목록을 조회합니다.',
+        description: '카탈로그에서 AI 활용 가능(ai_ready) 데이터셋 목록을 조회합니다.',
         parameters: {
           type: 'object',
           properties: {
-            theme: { type: 'string', description: '주제 필터' },
-            limit: { type: 'number', description: '최대 개수' },
+            theme: { type: 'string', description: '주제 필터 (인구, 사업체, 시설 등)' },
+            keyword: { type: 'string', description: '제목·키워드 검색어' },
+            limit: { type: 'number', description: '최대 개수 (기본 20, 최대 50)' },
           },
         },
       },
@@ -94,15 +96,18 @@ export async function buildDynamicTools(supabase: SupabaseClient): Promise<ToolD
       type: 'function',
       function: {
         name: 'run_ontology_action',
-        description: '온톨로지 기반 정책 액션 스코어링을 실행합니다.',
+        description:
+          '온톨로지 정책 액션 스코어링. settlement=정착지원, housing=주거지원, employment=취업지원 우선지역.',
         parameters: {
           type: 'object',
           properties: {
             action_key: {
               type: 'string',
-              description: '액션 키 (예: settlement, housing, employment)',
+              enum: ['settlement', 'housing', 'employment'],
+              description: '액션 키',
             },
-            sgg: { type: 'string', description: '특정 시군 코드 (선택)' },
+            sgg: { type: 'string', description: '특정 시군 코드 (선택, 예: 48121)' },
+            top: { type: 'number', description: '상위 N개 (기본 10, 최대 18)' },
           },
           required: ['action_key'],
         },
@@ -112,7 +117,8 @@ export async function buildDynamicTools(supabase: SupabaseClient): Promise<ToolD
       type: 'function',
       function: {
         name: 'run_sql',
-        description: '자연어를 안전한 SELECT SQL로 변환하여 실행합니다.',
+        description:
+          '자연어를 안전한 SELECT SQL로 변환·실행합니다. 집계·순위·조건부 조회에 적합합니다. 수정 쿼리는 불가합니다.',
         parameters: {
           type: 'object',
           properties: {
@@ -125,7 +131,24 @@ export async function buildDynamicTools(supabase: SupabaseClient): Promise<ToolD
         },
       },
     },
+    {
+      type: 'function',
+      function: {
+        name: 'search_catalog',
+        description: '데이터셋 제목·설명·키워드로 카탈로그를 검색합니다.',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: '검색어' },
+            limit: { type: 'number', description: '최대 개수 (기본 10)' },
+          },
+          required: ['query'],
+        },
+      },
+    },
   ]
 
-  return [...dynamicTools, ...baseTools]
+  // 동적 도구가 너무 많으면 LLM 혼란 → 상위 40개 + 기본 도구
+  const cappedDynamic = dynamicTools.slice(0, 40)
+  return [...cappedDynamic, ...baseTools]
 }

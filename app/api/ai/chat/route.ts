@@ -1,174 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
-import { answer, type QueryResult } from '@/lib/nlquery'
-import { retrieveContext, type RetrievedSource } from '@/lib/ai/retriever'
+import type { QueryResult } from '@/lib/nlquery'
+import { retrieveContext } from '@/lib/ai/retriever'
 import { enrichSources } from '@/lib/ai/context-builder'
 import { buildSystemPrompt } from '@/lib/ai/prompts'
-import { scoreAction } from '@/lib/ontology/core'
+import { buildFollowUpQuestions } from '@/lib/ai/followups'
+import { detectIntentHints, formatIntentHintBlock } from '@/lib/ai/intent-hints'
+import {
+  executeToolCallsParallel,
+  isPrimaryToolResult,
+} from '@/lib/ai/tool-executor'
 import { chatCompletionGateway, type ChatMessage, type ToolCall } from '@/lib/ai/gateway'
 import { generateTraceId } from '@/lib/ai/tracing'
 import { checkAndIncrementQuota } from '@/lib/ai/quotas'
 import { sanitizeForLlm, sanitizeOutput } from '@/lib/ai/safety'
 import { buildDynamicTools } from '@/lib/ai/tools'
-import { generateSql, type AccessScope } from '@/lib/ai/nl-to-sql'
+import type { AccessScope } from '@/lib/ai/nl-to-sql'
 import { SlidingWindowRateLimiter } from '@/lib/rate-limit'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const limiter = new SlidingWindowRateLimiter(60_000, 10)
-
-function safeJsonParse<T>(text: string): T | null {
-  try {
-    return JSON.parse(text) as T
-  } catch {
-    return null
-  }
-}
+/** 도구 호출 라운드 상한 — 무한 루프 방지 */
+const MAX_TOOL_ROUNDS = 3
 
 function buildTitle(text: string): string {
   const trimmed = text.trim()
   return trimmed.length > 22 ? trimmed.slice(0, 22) + '…' : trimmed
-}
-
-async function executeToolCall(
-  supabase: SupabaseClient,
-  call: ToolCall,
-  userId: string,
-  scope: AccessScope,
-): Promise<{ content: string; result?: QueryResult }> {
-  const args = safeJsonParse<Record<string, unknown>>(call.function.arguments) ?? {}
-  const name = call.function.name
-
-  if (name === 'query_dataset') {
-    const intent = String(args.intent ?? '')
-    const sigun = args.sigun ? String(args.sigun) : undefined
-    const question = sigun ? `${sigun} ${intent}` : intent
-    const result = await answer(supabase, question, [], {})
-    return { content: JSON.stringify(result), result }
-  }
-
-  if (name === 'list_datasets') {
-    let q = supabase
-      .from('catalog')
-      .select('dataset_id,title,theme,keywords,description,rows')
-      .eq('ai_ready', true)
-    if (args.theme) q = q.ilike('theme', `%${args.theme}%`)
-    q = q.limit(typeof args.limit === 'number' ? args.limit : 20)
-    const { data } = await q
-    const rows = (data ?? []).map((r) => ({
-      dataset_id: r.dataset_id,
-      title: r.title,
-      theme: r.theme,
-      keywords: r.keywords,
-      설명: r.description,
-      행수: r.rows,
-    }))
-    const result: QueryResult = {
-      intent: '데이터셋목록',
-      columns: ['dataset_id', 'title', 'theme', 'keywords', '설명', '행수'],
-      rows,
-      source: 'EUM 데이터 카탈로그',
-    }
-    return { content: JSON.stringify(rows), result }
-  }
-
-  if (name === 'run_ontology_action') {
-    const actionKey = String(args.action_key ?? '')
-    const top = 10
-    const scored = await scoreAction(supabase, actionKey, top)
-    const rows = scored.map((r) => ({
-      rank: r.rank,
-      sigun: r.sigun,
-      청년인구: r.youth_pop,
-      순이동: r.net_migration,
-      종사자: r.employees,
-      청년센터: r.youth_centers,
-      우선점수: r.priority_score,
-    }))
-    const result: QueryResult = {
-      intent: '정책액션스코어',
-      columns: ['rank', 'sigun', '청년인구', '순이동', '종사자', '청년센터', '우선점수'],
-      rows,
-      source: `온톨로지 액션: ${actionKey}`,
-    }
-    return { content: JSON.stringify(scored), result }
-  }
-
-  if (name === 'run_sql') {
-    const question = String(args.question ?? '')
-
-    // run_sql은 납부 generateSql 납부를 통해 추가 LLM 호출을 발생시키므로 할당량을 선차감한다
-    const toolQuota = await checkAndIncrementQuota(userId, supabase)
-    if (!toolQuota.allowed) {
-      return { content: JSON.stringify({ error: toolQuota.reason ?? '할당량이 초과되었습니다' }) }
-    }
-
-    const generated = await generateSql(supabase, question, { scope })
-    if (!generated) {
-      return { content: JSON.stringify({ error: 'SQL 생성에 실패했습니다' }) }
-    }
-
-    const { data, error } = await supabase.rpc('run_select_sql_safe', { p_sql: generated.sql })
-    const sqlRows = Array.isArray(data) ? data : []
-    const columns = sqlRows.length > 0 ? Object.keys(sqlRows[0]) : []
-
-    const result: QueryResult = {
-      intent: 'SQL조회',
-      columns,
-      rows: sqlRows,
-      source: generated.sql,
-    }
-
-    return {
-      content: JSON.stringify({
-        sql: generated.sql,
-        explanation: generated.explanation,
-        rows: sqlRows,
-        error: error?.message ?? null,
-      }),
-      result: error ? undefined : result,
-    }
-  }
-
-  // 동적 도구: query_dataset_<dataset_id>
-  const dynamicMatch = name.match(/^query_dataset_(.+)$/)
-  if (dynamicMatch) {
-    const datasetId = dynamicMatch[1]
-    const limit = typeof args.limit === 'number' ? Math.min(args.limit, 100) : 20
-
-    const { data: catalogRow } = await supabase
-      .from('catalog')
-      .select('dataset_id,title,table_name')
-      .eq('dataset_id', datasetId)
-      .maybeSingle()
-
-    if (catalogRow?.table_name && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(catalogRow.table_name)) {
-      const safeTable = catalogRow.table_name
-      const { data, error } = await supabase.rpc('run_select_sql_safe', {
-        p_sql: `SELECT * FROM "${safeTable}" LIMIT ${limit}`,
-      })
-      const rows = Array.isArray(data) ? data : []
-      const result: QueryResult = {
-        intent: `데이터셋조회:${datasetId}`,
-        columns: rows.length > 0 ? Object.keys(rows[0]) : [],
-        rows,
-        source: catalogRow.title ?? datasetId,
-      }
-      return {
-        content: JSON.stringify({ rows, error: error?.message ?? null }),
-        result: error ? undefined : result,
-      }
-    }
-
-    const result: QueryResult = {
-      intent: `데이터셋조회:${datasetId}`,
-      columns: ['dataset_id', 'title'],
-      rows: catalogRow ? [{ dataset_id: catalogRow.dataset_id, title: catalogRow.title }] : [],
-      source: catalogRow?.title ?? datasetId,
-    }
-    return { content: JSON.stringify(result.rows), result }
-  }
-
-  return { content: JSON.stringify({ error: 'Unknown tool' }) }
 }
 
 async function callLlm(
@@ -341,58 +198,82 @@ export async function POST(req: NextRequest) {
 
   conversationId = await upsertConversation(supabase, user.id, conversationId, conversationMessages)
 
+  const intentHint = detectIntentHints(sanitizedUserContent)
+  const intentBlock = formatIntentHintBlock(intentHint)
+
   const [sources, tools] = await Promise.all([
     retrieveContext(supabase, sanitizedUserContent, 6),
     buildDynamicTools(supabase),
   ])
   const enrichedSources = await enrichSources(supabase, sources)
-  const systemPrompt = buildSystemPrompt(enrichedSources)
+  const systemPrompt = buildSystemPrompt(enrichedSources, intentBlock)
 
   try {
-    // checkAndIncrementQuota가 이미 첫 번째 호출을 카운트했으므로 recordUsage 불필요
-    const first = await callLlm(
-      [{ role: 'system', content: systemPrompt }, ...conversationMessages],
-      tools,
-      user.id,
-      traceId,
-    )
-    let assistantContent = first.content ?? ''
-    let toolResult: QueryResult | undefined
+    const scope: AccessScope = {
+      role: user.app_metadata?.role as string | undefined,
+      tenantId: user.app_metadata?.tenant_id as string | undefined,
+    }
 
-    if (first.tool_calls && Array.isArray(first.tool_calls) && first.tool_calls.length > 0) {
-      const toolMessages: ChatMessage[] = []
-      for (const call of first.tool_calls as ToolCall[]) {
-        const scope: AccessScope = {
-          role: user.app_metadata?.role as string | undefined,
-          tenantId: user.app_metadata?.tenant_id as string | undefined,
+    // 멀티 라운드 도구 루프 (라운드 내 도구는 병렬 실행)
+    let workingMessages: ChatMessage[] = [
+      { role: 'system', content: systemPrompt },
+      ...conversationMessages,
+    ]
+    let assistantContent = ''
+    let toolResult: QueryResult | undefined
+    let lastModel: string | undefined
+    let lastToolCalls: ToolCall[] | undefined
+    const toolTrace: { name: string; ok: boolean; summary?: string }[] = []
+
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      if (round > 0) {
+        const q = await checkAndIncrementQuota(user.id, supabase)
+        if (!q.allowed) break
+      }
+
+      const llmOut = await callLlm(workingMessages, tools, user.id, traceId)
+      lastModel = llmOut.model
+      assistantContent = llmOut.content ?? assistantContent
+
+      const calls = llmOut.tool_calls
+      if (!calls || !Array.isArray(calls) || calls.length === 0) {
+        break
+      }
+
+      lastToolCalls = calls as ToolCall[]
+      workingMessages.push({
+        role: 'assistant',
+        content: llmOut.content ?? '',
+        tool_calls: lastToolCalls,
+      })
+
+      const executed = await executeToolCallsParallel(supabase, lastToolCalls, user.id, scope)
+      for (const { call, exec } of executed) {
+        const { content, result } = exec
+        const ok = !content.includes('"error"') || !!result
+        toolTrace.push({
+          name: call.function.name,
+          ok,
+          summary: result?.summary ?? result?.intent ?? undefined,
+        })
+        if (result && isPrimaryToolResult(call.function.name)) {
+          if (!toolResult || (result.rows?.length ?? 0) >= (toolResult.rows?.length ?? 0)) {
+            toolResult = result
+          }
         }
-        const { content, result } = await executeToolCall(supabase, call, user.id, scope)
-        if (result && (call.function.name === 'query_dataset' || call.function.name.startsWith('query_dataset_'))) {
-          toolResult = result
-        }
-        toolMessages.push({
+        workingMessages.push({
           role: 'tool',
           content,
           tool_call_id: call.id,
         })
       }
+    }
 
-      // 두 번째 LLM 호출 전 할당량 재확인 + 카운터 증가
-      const quota2 = await checkAndIncrementQuota(user.id, supabase)
-      if (quota2.allowed) {
-        const second = await callLlm(
-          [
-            { role: 'system', content: systemPrompt },
-            ...conversationMessages,
-            { role: 'assistant', content: assistantContent, tool_calls: first.tool_calls },
-            ...toolMessages,
-          ],
-          tools,
-          user.id,
-          traceId,
-        )
-        assistantContent = second.content ?? assistantContent
-      }
+    // 도구만 호출하고 최종 텍스트가 비면 요약 문장 보강
+    if (!assistantContent.trim() && toolResult) {
+      assistantContent =
+        toolResult.summary ||
+        `조회 결과 ${toolResult.rows?.length ?? 0}건을 가져왔습니다. 아래 표를 확인하세요.`
     }
 
     const { sanitized: sanitizedOutput, toxic } = sanitizeOutput(assistantContent)
@@ -403,11 +284,18 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    const follow_up = buildFollowUpQuestions({
+      question: sanitizedUserContent,
+      sources: enrichedSources,
+      result: toolResult,
+      max: 4,
+    })
+
     // 대화 메시지 저장
     if (conversationId) {
       await saveMessages(supabase, conversationId, [
         { role: 'user', content: sanitizedUserContent },
-        { role: 'assistant', content: sanitizedOutput, tool_calls: first.tool_calls },
+        { role: 'assistant', content: sanitizedOutput, tool_calls: lastToolCalls },
       ])
       await supabase
         .from('conversations')
@@ -419,10 +307,19 @@ export async function POST(req: NextRequest) {
       content: sanitizedOutput,
       result: toolResult,
       sources: enrichedSources,
-      model: first.model,
+      model: lastModel,
       conversation_id: conversationId,
+      follow_up,
+      tool_trace: toolTrace,
+      intent_keys: intentHint?.keys ?? [],
+      trace_id: traceId,
     })
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 })
+    const msg = e instanceof Error ? e.message : String(e)
+    const friendly =
+      msg.includes('not configured') || msg.includes('LLM API')
+        ? 'AI 엔진에 연결할 수 없습니다. 관리자에게 QWEN/로컬 LLM 설정을 확인해 주세요.'
+        : msg
+    return NextResponse.json({ error: friendly }, { status: 500 })
   }
 }

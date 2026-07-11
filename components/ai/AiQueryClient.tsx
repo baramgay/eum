@@ -41,6 +41,31 @@ interface QueryResult {
   filterDescription?: string
 }
 
+function FollowUpChips({
+  items,
+  onFollowUp,
+}: {
+  items?: string[]
+  onFollowUp?: (q: string) => void
+}) {
+  if (!items?.length || !onFollowUp) return null
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-[11px] text-indigo-600 dark:text-indigo-300 font-medium">이어서:</span>
+      {items.map(q => (
+        <button
+          key={q}
+          type="button"
+          onClick={() => onFollowUp(q)}
+          className="text-[11px] px-2.5 py-1 rounded-full border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/40 transition-colors"
+        >
+          {q}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 interface SourceItem {
   source: 'catalog' | 'ontology'
   title: string
@@ -56,6 +81,9 @@ interface ChatMessage {
   text?: string
   content?: string
   sources?: SourceItem[]
+  follow_up?: string[]
+  model?: string
+  tool_trace?: { name: string; ok: boolean; summary?: string }[]
   createdAt: number
 }
 
@@ -407,20 +435,39 @@ function exportMarkdown(conv: Conversation): string {
   conv.messages.forEach(m => {
     if (m.role === 'user') {
       md += `## 질문\n${m.query ?? ''}\n\n`
-    } else if (m.result) {
-      md += `### 응답 요약\n`
+      return
+    }
+    md += `### 응답\n`
+    if (m.content) md += `${m.content}\n\n`
+    else if (m.text) md += `> ${m.text}\n\n`
+    if (m.model) md += `- 모델: ${m.model}\n`
+    if (m.tool_trace?.length) {
+      md += `- 도구: ${m.tool_trace.map(t => `${t.name}${t.ok ? '' : '(실패)'}`).join(', ')}\n`
+    }
+    if (m.result) {
       md += `- 의도: ${m.result.intent ?? '-'}\n`
       md += `- 결과 수: ${m.result.rows.length}행\n`
       if (m.result.source) md += `- 출처: ${m.result.source}\n`
+      if (m.result.columns.length > 0) {
+        md += `\n| ${m.result.columns.join(' | ')} |\n`
+        md += `| ${m.result.columns.map(() => '---').join(' | ')} |\n`
+        m.result.rows.slice(0, 50).forEach(r => {
+          md += `| ${m.result!.columns.map(c => String(r[c] ?? '')).join(' | ')} |\n`
+        })
+      }
       md += `\n`
-      md += `| ${m.result.columns.join(' | ')} |\n`
-      md += `| ${m.result.columns.map(() => '---').join(' | ')} |\n`
-      m.result.rows.forEach(r => {
-        md += `| ${m.result!.columns.map(c => String(r[c] ?? '')).join(' | ')} |\n`
+    }
+    if (m.sources?.length) {
+      md += `**출처**\n`
+      m.sources.forEach(s => {
+        md += `- [${s.source}] ${s.title}${s.url ? ` (${s.url})` : ''}\n`
       })
       md += `\n`
-    } else if (m.text) {
-      md += `> ${m.text}\n\n`
+    }
+    if (m.follow_up?.length) {
+      md += `**이어서 물어보기**\n`
+      m.follow_up.forEach(q => { md += `- ${q}\n` })
+      md += `\n`
     }
   })
   return md
@@ -573,12 +620,39 @@ function ResultCard({
   }, [result])
 
   if (!result) {
+    const body = message.content ?? message.text ?? '응답을 받지 못했습니다.'
+    const isError =
+      !message.content &&
+      !!message.text &&
+      (message.text.includes('오류') ||
+        message.text.includes('실패') ||
+        message.text.includes('연결') ||
+        message.text.includes('할당량') ||
+        message.text.includes('HTTP'))
     return (
-      <Card className={`!p-0 overflow-hidden ${isLatest ? 'ring-1 ring-red-100' : ''}`}>
+      <Card className={`!p-0 overflow-hidden ${isLatest ? (isError ? 'ring-1 ring-red-100' : 'ring-1 ring-blue-100') : ''}`}>
         <div className="px-4 py-3 flex items-start gap-3">
-          <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
-          <div className="flex-1 text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
-            {message.content ?? message.text ?? '응답을 받지 못했습니다.'}
+          {isError ? (
+            <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+          ) : (
+            <MessageSquare className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
+          )}
+          <div className="flex-1 min-w-0">
+            <div className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap leading-relaxed">
+              {body}
+            </div>
+            {(message.model || (message.tool_trace && message.tool_trace.length > 0)) && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {message.model && (
+                  <Badge variant="gray" size="sm">{message.model}</Badge>
+                )}
+                {message.tool_trace?.map((t, i) => (
+                  <Badge key={i} variant={t.ok ? 'green' : 'amber'} size="sm">
+                    {t.name}{t.summary ? `: ${t.summary}` : ''}
+                  </Badge>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         {message.sources && message.sources.length > 0 && (
@@ -586,7 +660,24 @@ function ResultCard({
             <Sources sources={message.sources} />
           </div>
         )}
-        {onRetry && (
+        {message.follow_up && message.follow_up.length > 0 && onFollowUp && (
+          <div className="px-4 py-2.5 bg-indigo-50/60 dark:bg-indigo-950/30 border-t">
+            <p className="text-[11px] text-indigo-600 dark:text-indigo-300 mb-1.5 font-medium">이어서 물어보기</p>
+            <div className="flex flex-wrap gap-1.5">
+              {message.follow_up.map(q => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => onFollowUp(q)}
+                  className="text-xs px-2.5 py-1 rounded-full border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/40 transition-colors"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {isError && onRetry && (
           <div className="px-4 py-2 bg-gray-50 dark:bg-gray-950 border-t flex items-center gap-2">
             <Btn onClick={onRetry} variant="ghost" size="sm" className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-200 transition-colors duration-150">
               <RotateCcw className="w-3.5 h-3.5" /> 다시 시도
@@ -821,21 +912,21 @@ function ResultCard({
             datasetId={result.intent?.startsWith('데이터셋조회:') ? result.intent.slice('데이터셋조회:'.length) : undefined}
             rowCount={result.source ? result.rows.length : undefined}
           />
-          {result.follow_up && result.follow_up.length > 0 && onFollowUp && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] text-gray-400 dark:text-gray-300">추천:</span>
-              {result.follow_up.map(q => (
-                <button
-                  key={q}
-                  onClick={() => onFollowUp(q)}
-                  className="text-[11px] px-2 py-1 rounded-full bg-white dark:bg-gray-900 border text-gray-600 dark:text-gray-400 hover:border-blue-400 hover:text-blue-700 transition-colors"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-          )}
+          {message.model && <Badge variant="gray" size="sm">{message.model}</Badge>}
         </div>
+        {message.tool_trace && message.tool_trace.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {message.tool_trace.map((t, i) => (
+              <Badge key={i} variant={t.ok ? 'green' : 'amber'} size="sm">
+                {t.name}
+              </Badge>
+            ))}
+          </div>
+        )}
+        <FollowUpChips
+          items={message.follow_up?.length ? message.follow_up : result.follow_up}
+          onFollowUp={onFollowUp}
+        />
         {message.sources && message.sources.length > 0 && <Sources sources={message.sources} />}
       </div>
     </Card>
@@ -1129,11 +1220,18 @@ export default function AiQueryClient() {
     const msgs = currentConv?.messages ?? []
     return msgs
       .map((m): ConversationTurn | null => {
-        // 오류 메시지 턴은 문맥 추론에 혼란을 주지 않도록 제외
-        if (m.role === 'assistant' && !m.result) return null
+        // 순수 오류 턴만 제외 (본문 content 있는 어시스턴트 답변은 문맥 유지)
+        if (m.role === 'assistant' && !m.result && !m.content && m.text && !m.sources?.length) {
+          return null
+        }
+        const text =
+          m.role === 'user'
+            ? m.query ?? m.text ?? ''
+            : m.content ?? m.text ?? m.result?.summary ?? ''
+        if (!text.trim()) return null
         return {
           role: m.role,
-          text: m.query ?? m.text,
+          text,
           intent: m.result?.intent,
           sigun: m.result?.sigun,
           topN: m.result?.topN,
@@ -1187,6 +1285,9 @@ export default function AiQueryClient() {
         result?: QueryResult
         sources?: SourceItem[]
         conversation_id?: string
+        follow_up?: string[]
+        model?: string
+        tool_trace?: { name: string; ok: boolean; summary?: string }[]
         error?: string
       } = await r.json()
       if (!r.ok) {
@@ -1203,6 +1304,9 @@ export default function AiQueryClient() {
         content: d.content,
         result: d.result,
         sources: d.sources,
+        follow_up: d.follow_up,
+        model: d.model,
+        tool_trace: d.tool_trace,
         createdAt: Date.now(),
       }
       addMessage(assistantMsg)

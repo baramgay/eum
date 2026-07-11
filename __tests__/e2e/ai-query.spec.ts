@@ -204,4 +204,51 @@ test.describe('AI 질의', () => {
     await sourceBadge.click()
     await page.waitForURL(/\/portal/, { waitUntil: 'domcontentloaded' })
   })
+
+  test('모의 응답에 후속 질문 칩과 도구 배지가 표시된다', async ({ page }) => {
+    test.slow()
+
+    await page.route('**/api/ai/chat', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          content: '거창군이 정착지원 우선지역 1위입니다.',
+          result: {
+            intent: '정책액션스코어',
+            source: '온톨로지 액션: settlement',
+            columns: ['rank', 'sigun', '우선점수'],
+            rows: [{ rank: 1, sigun: '거창군', 우선점수: 88 }],
+            summary: '청년 정착지원 우선지역 상위 1개',
+          },
+          sources: [
+            { source: 'ontology', title: '정착지원', snippet: '정책 액션' },
+          ],
+          follow_up: ['청년 주거지원 우선지역도 보여줘', '거창군 상세 현황'],
+          tool_trace: [{ name: 'run_ontology_action', ok: true, summary: '정책액션스코어' }],
+          model: 'qwen-turbo',
+          conversation_id: 'e2e-conv',
+        }),
+      })
+    })
+
+    // 기존 대화 초기화
+    const newConvBtn = page.getByRole('button', { name: '새 대화' })
+    if (await newConvBtn.isVisible().catch(() => false)) {
+      await newConvBtn.click()
+    }
+
+    const queryInput = page.getByPlaceholder('예: 청년 정착잠재 순위 보여줘')
+    await queryInput.fill('정착지원 우선지역')
+    await page.getByRole('button', { name: '질문', exact: true }).click()
+
+    await expect(page.getByText('거창군이 정착지원 우선지역 1위입니다.')).toBeVisible({
+      timeout: 10000,
+    })
+    await expect(page.getByText('이어서 물어보기').or(page.getByText('이어서:'))).toBeVisible({
+      timeout: 5000,
+    })
+    await expect(page.getByRole('button', { name: /주거지원 우선지역/ })).toBeVisible()
+    await expect(page.getByText(/run_ontology_action|qwen-turbo/)).toBeVisible()
+  })
 })
