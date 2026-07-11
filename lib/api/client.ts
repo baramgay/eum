@@ -127,6 +127,12 @@ export async function apiClient<T>(url: string, options: ApiRequestOptions = {})
   }
 
   const duration = Date.now() - startMs
-  logger.warn('api request failed', { method, url, durationMs: duration })
+  // 4xx(검증·권한)는 예상 가능한 클라이언트 오류 — warn 대신 info로 남겨 콘솔/Sentry 노이즈 감소
+  const status = lastError instanceof ApiError ? lastError.status : undefined
+  if (status !== undefined && status >= 400 && status < 500) {
+    logger.info('api client error', { method, url, status, durationMs: duration })
+  } else {
+    logger.warn('api request failed', { method, url, durationMs: duration, status })
+  }
   throw lastError
 }

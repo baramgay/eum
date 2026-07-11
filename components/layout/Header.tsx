@@ -13,6 +13,7 @@ import {
   Bell, CheckCheck, type LucideIcon,
 } from 'lucide-react'
 import ThemeToggle from '@/components/theme/ThemeToggle'
+import QuotaBadge from '@/components/common/QuotaBadge'
 
 interface Notification {
   id: string
@@ -233,6 +234,11 @@ export default function Header({ userEmail, role }: HeaderProps) {
                     </div>
                 )}
               </div>
+            )}
+            {userEmail && (
+              <span className="hidden sm:inline-flex items-center" title="오늘 남은 AI 질의 횟수">
+                <QuotaBadge variant="surface" />
+              </span>
             )}
             <ThemeToggle />
             {/* 사용자 드롭다운 */}

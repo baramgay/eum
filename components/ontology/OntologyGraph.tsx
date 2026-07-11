@@ -63,8 +63,8 @@ import {
   parseCollapsedBreakdown,
 } from '@/lib/ontology/graph-collapse'
 
-const DEFAULT_NODE_COLOR = '#94A3B8'
-const DEFAULT_EDGE_COLOR = '#CBD5E1'
+const DEFAULT_NODE_COLOR = '#64748B'
+const DEFAULT_EDGE_COLOR = '#94A3B8'
 const WORKER_THRESHOLD = 800
 
 // 엣지 히트 인덱스: 엣지를 EDGE_SAMPLE_STEP(px) 간격 표본점으로 분해해 색인.
@@ -75,10 +75,51 @@ const EDGE_SAMPLE_STEP = 24
 const MAX_EDGE_SAMPLES = 24
 interface EdgeSample { x: number; y: number; linkIndex: number }
 
-const ACCENT_COLOR = '#6366F1'
-const HUB_NODE_COLOR = '#94A3B8'
-const NORMAL_NODE_COLOR = '#CBD5E1'
-const COMMUNITY_HALO_COLOR = 'rgba(99,102,241,0.35)'
+const ACCENT_COLOR = '#4F46E5'
+const HUB_NODE_COLOR = '#64748B'
+const NORMAL_NODE_COLOR = '#94A3B8'
+const COMMUNITY_PALETTE = [
+  'rgba(79,70,229,0.18)',
+  'rgba(219,39,119,0.16)',
+  'rgba(13,148,136,0.16)',
+  'rgba(217,119,6,0.16)',
+  'rgba(37,99,235,0.16)',
+  'rgba(124,58,237,0.16)',
+  'rgba(220,38,38,0.14)',
+  'rgba(22,163,74,0.16)',
+]
+
+/** hex → rgba */
+function hexToRgba(hex: string, alpha: number): string {
+  const h = hex.replace('#', '')
+  if (h.length !== 6) return `rgba(100,116,139,${alpha})`
+  const r = parseInt(h.slice(0, 2), 16)
+  const g = parseInt(h.slice(2, 4), 16)
+  const b = parseInt(h.slice(4, 6), 16)
+  return `rgba(${r},${g},${b},${alpha})`
+}
+
+/** hex 밝게 (하이라이트 그라데이션용) */
+function lightenHex(hex: string, amount = 0.35): string {
+  const h = hex.replace('#', '')
+  if (h.length !== 6) return hex
+  const mix = (c: number) => Math.min(255, Math.round(c + (255 - c) * amount))
+  const r = mix(parseInt(h.slice(0, 2), 16))
+  const g = mix(parseInt(h.slice(2, 4), 16))
+  const b = mix(parseInt(h.slice(4, 6), 16))
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
+}
+
+/** hex 어둡게 */
+function darkenHex(hex: string, amount = 0.22): string {
+  const h = hex.replace('#', '')
+  if (h.length !== 6) return hex
+  const mix = (c: number) => Math.max(0, Math.round(c * (1 - amount)))
+  const r = mix(parseInt(h.slice(0, 2), 16))
+  const g = mix(parseInt(h.slice(2, 4), 16))
+  const b = mix(parseInt(h.slice(4, 6), 16))
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
+}
 
 interface Props {
   nodes: OntologyNode[]
@@ -92,6 +133,8 @@ interface Props {
   layout?: GraphLayoutType
   onLayoutChange?: (layout: GraphLayoutType) => void
   analysisResult?: AnalyticsResult | null
+  /** 부모 컨테이너를 꽉 채우는 몰입형 모드 */
+  fillContainer?: boolean
 }
 
 // ─── Canvas drawing helpers ───────────────────────────────────────────────────
@@ -101,16 +144,35 @@ function drawArrow(
   cpx: number,
   cpy: number,
   tx: number,
-  ty: number
+  ty: number,
+  size = 7
 ) {
   const angle = Math.atan2(ty - cpy, tx - cpx)
-  const len = 8
   ctx.beginPath()
   ctx.moveTo(tx, ty)
-  ctx.lineTo(tx - len * Math.cos(angle - 0.4), ty - len * Math.sin(angle - 0.4))
-  ctx.lineTo(tx - len * Math.cos(angle + 0.4), ty - len * Math.sin(angle + 0.4))
+  ctx.lineTo(tx - size * Math.cos(angle - 0.38), ty - size * Math.sin(angle - 0.38))
+  ctx.lineTo(tx - size * Math.cos(angle + 0.38), ty - size * Math.sin(angle + 0.38))
   ctx.closePath()
   ctx.fill()
+}
+
+/** 노드 원 가장자리에서 시작/끝나도록 엔드포인트 보정 */
+function edgeEndpoints(
+  sx: number, sy: number, tx: number, ty: number,
+  sr: number, tr: number
+) {
+  const dx = tx - sx
+  const dy = ty - sy
+  const len = Math.hypot(dx, dy) || 1
+  const ux = dx / len
+  const uy = dy / len
+  const pad = Math.min(sr + tr + 2, len * 0.42)
+  return {
+    x1: sx + ux * Math.min(sr + 0.5, pad),
+    y1: sy + uy * Math.min(sr + 0.5, pad),
+    x2: tx - ux * Math.min(tr + 0.5, pad),
+    y2: ty - uy * Math.min(tr + 0.5, pad),
+  }
 }
 
 function drawEdge(
@@ -121,7 +183,8 @@ function drawEdge(
   ty: number,
   curvature = 0.15,
   side = 1,
-  k = 1
+  k = 1,
+  showArrow = true
 ) {
   const mx = (sx + tx) / 2
   const my = (sy + ty) / 2
@@ -133,7 +196,7 @@ function drawEdge(
   ctx.moveTo(sx, sy)
   ctx.quadraticCurveTo(cpx, cpy, tx, ty)
   ctx.stroke()
-  if (k > 0.8) drawArrow(ctx, cpx, cpy, tx, ty)
+  if (showArrow && k > 0.55) drawArrow(ctx, cpx, cpy, tx, ty, k > 1.2 ? 8 : 6.5)
 }
 
 function makeDotGridPattern(
@@ -142,7 +205,7 @@ function makeDotGridPattern(
   dpr: number,
   dotColor: string
 ): CanvasPattern | null {
-  const tileSize = Math.round(spacing * dpr)
+  const tileSize = Math.max(4, Math.round(spacing * dpr))
   const offscreen = document.createElement('canvas')
   offscreen.width = tileSize
   offscreen.height = tileSize
@@ -150,12 +213,12 @@ function makeDotGridPattern(
   if (!octx) return null
   octx.fillStyle = dotColor
   octx.beginPath()
-  octx.arc(tileSize / 2, tileSize / 2, 1.2 * dpr, 0, Math.PI * 2)
+  octx.arc(tileSize / 2, tileSize / 2, Math.max(1, 1.15 * dpr), 0, Math.PI * 2)
   octx.fill()
   return ctx.createPattern(offscreen, 'repeat')
 }
 
-function drawDotGrid(
+function drawCanvasBackground(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
@@ -166,17 +229,37 @@ function drawDotGrid(
   dprRef: { current: number },
   isDark: boolean
 ) {
+  // 베이스 + 은은한 방사형 비네트
+  const base = isDark ? '#0B1220' : '#F4F6FA'
+  ctx.fillStyle = base
+  ctx.fillRect(0, 0, width, height)
+
+  const grad = ctx.createRadialGradient(
+    width * 0.5, height * 0.42, Math.min(width, height) * 0.08,
+    width * 0.5, height * 0.5, Math.max(width, height) * 0.72
+  )
+  if (isDark) {
+    grad.addColorStop(0, 'rgba(30,41,59,0.55)')
+    grad.addColorStop(0.55, 'rgba(15,23,42,0.2)')
+    grad.addColorStop(1, 'rgba(2,6,23,0.55)')
+  } else {
+    grad.addColorStop(0, 'rgba(255,255,255,0.85)')
+    grad.addColorStop(0.5, 'rgba(241,245,249,0.35)')
+    grad.addColorStop(1, 'rgba(226,232,240,0.65)')
+  }
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, width, height)
+
+  // 점 격자
   const dpr = window.devicePixelRatio || 1
-  const spacing = 24 * k
-  const dotColor = isDark ? 'rgba(255,255,255,0.0275)' : 'rgba(0,0,0,0.035)'
-  // Rebuild pattern when DPR or theme changes
+  const spacing = 28 * k
+  const dotColor = isDark ? 'rgba(148,163,184,0.07)' : 'rgba(15,23,42,0.045)'
   if (patternRef.current === null || dprRef.current !== dpr) {
-    patternRef.current = makeDotGridPattern(ctx, spacing / k, dpr, dotColor)
+    patternRef.current = makeDotGridPattern(ctx, spacing / Math.max(k, 0.01), dpr, dotColor)
     dprRef.current = dpr
   }
   const pattern = patternRef.current
   if (!pattern) return
-  // Offset the pattern so dots shift with pan/zoom
   const ox = ((tx % spacing) + spacing) % spacing - spacing / 2
   const oy = ((ty % spacing) + spacing) % spacing - spacing / 2
   ctx.save()
@@ -184,6 +267,50 @@ function drawDotGrid(
   ctx.fillStyle = pattern
   ctx.fillRect(-spacing, -spacing, width + spacing * 2, height + spacing * 2)
   ctx.restore()
+}
+
+function drawNodeDisc(
+  ctx: CanvasRenderingContext2D,
+  nx: number,
+  ny: number,
+  r: number,
+  color: string,
+  isDark: boolean,
+  isFocus: boolean,
+  isHub: boolean
+) {
+  // 소프트 그림자
+  ctx.save()
+  ctx.shadowColor = isDark ? 'rgba(0,0,0,0.55)' : 'rgba(15,23,42,0.18)'
+  ctx.shadowBlur = isFocus ? 14 : isHub ? 10 : 6
+  ctx.shadowOffsetY = isFocus ? 3 : 2
+  ctx.beginPath()
+  ctx.arc(nx, ny, r, 0, Math.PI * 2)
+  ctx.fillStyle = color
+  ctx.fill()
+  ctx.restore()
+
+  // 방사형 그라데이션 본체
+  const g = ctx.createRadialGradient(
+    nx - r * 0.35, ny - r * 0.4, r * 0.08,
+    nx, ny, r
+  )
+  g.addColorStop(0, lightenHex(color, 0.42))
+  g.addColorStop(0.55, color)
+  g.addColorStop(1, darkenHex(color, 0.18))
+  ctx.beginPath()
+  ctx.arc(nx, ny, r, 0, Math.PI * 2)
+  ctx.fillStyle = g
+  ctx.fill()
+
+  // 상단 하이라이트 아크
+  ctx.beginPath()
+  ctx.arc(nx, ny, r * 0.78, -Math.PI * 0.95, -Math.PI * 0.15)
+  ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.55)'
+  ctx.lineWidth = Math.max(1, r * 0.12)
+  ctx.lineCap = 'round'
+  ctx.stroke()
+  ctx.lineCap = 'butt'
 }
 
 // ─── Node status helpers ──────────────────────────────────────────────────────
@@ -202,7 +329,7 @@ export default function OntologyGraph({
   nodes,
   edges,
   width: widthProp = 900,
-  height: heightProp = 600,
+  height: heightProp = 640,
   selectedId,
   onSelect,
   onDoubleClick,
@@ -210,10 +337,36 @@ export default function OntologyGraph({
   layout: layoutProp = 'force',
   onLayoutChange,
   analysisResult = null,
+  fillContainer = false,
 }: Props) {
   const { resolvedTheme } = useTheme()
   const themeRef = useRef<'light' | 'dark'>('light')
   useEffect(() => { themeRef.current = resolvedTheme }, [resolvedTheme])
+
+  // 몰입형: 컨테이너 실측 크기
+  const measureRef = useRef<HTMLDivElement>(null)
+  const [viewport, setViewport] = useState({ w: widthProp, h: heightProp })
+  useEffect(() => {
+    if (!fillContainer) {
+      setViewport({ w: widthProp, h: heightProp })
+      return
+    }
+    const el = measureRef.current
+    if (!el) return
+    const apply = () => {
+      const r = el.getBoundingClientRect()
+      if (r.width > 40 && r.height > 40) {
+        setViewport({ w: Math.round(r.width), h: Math.round(r.height) })
+      }
+    }
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [fillContainer, widthProp, heightProp])
+
+  const graphWidth = fillContainer ? viewport.w : widthProp
+  const graphHeight = fillContainer ? viewport.h : heightProp
 
   const [yearFilter, setYearFilter] = useState<number | null>(null)
   const [tooltip, setTooltip] = useState<{ node: SimNode; x: number; y: number } | null>(null)
@@ -222,9 +375,11 @@ export default function OntologyGraph({
   const [highlightPathEdges, setHighlightPathEdges] = useState<Set<string>>(new Set())
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; node: SimNode } | null>(null)
   const [hoveredEdge, setHoveredEdge] = useState<{ rel: string; weight: number; x: number; y: number } | null>(null)
+  const [legendOpen, setLegendOpen] = useState(false)
   const pinnedNodesRef = useRef<Set<string>>(new Set())
-  // 축약 뷰 — 기본은 전체 접힘(빈 집합), 더블클릭한 시군만 전개
+  // 축약 뷰 — 기본은 자동 전개(그래프 전체 가시성 우선), 사용자 조작 후 수동 모드
   const [expandedSiguns, setExpandedSiguns] = useState<Set<string>>(new Set())
+  const [expandManual, setExpandManual] = useState(false)
   // 에고 네트워크 모드 — 선택 노드 + N-hop만 표시
   const [egoNodeId, setEgoNodeId] = useState<string | null>(null)
   const [egoHops, setEgoHops] = useState(2)
@@ -252,6 +407,29 @@ export default function OntologyGraph({
     [edges, displayNodeIds]
   )
 
+  const allSigunIds = useMemo(
+    () => displayNodes.filter(n => n.obj_type === '시군').map(n => n.obj_id),
+    [displayNodes]
+  )
+
+  // 자동 전개: 200노드 이하면 전체 시군 전개, 초과 시 연결 많은 상위 시군 8개
+  useEffect(() => {
+    if (expandManual || allSigunIds.length === 0) return
+    if (displayNodes.length <= 200) {
+      setExpandedSiguns(new Set(allSigunIds))
+      return
+    }
+    const deg = new Map<string, number>()
+    displayEdges.forEach(e => {
+      deg.set(e.src, (deg.get(e.src) ?? 0) + 1)
+      deg.set(e.dst, (deg.get(e.dst) ?? 0) + 1)
+    })
+    const top = [...allSigunIds]
+      .sort((a, b) => (deg.get(b) ?? 0) - (deg.get(a) ?? 0))
+      .slice(0, 8)
+    setExpandedSiguns(new Set(top))
+  }, [allSigunIds, displayNodes.length, displayEdges, expandManual])
+
   // ── 축약 뷰: 미확장 시군은 메타노드로 접힘 ───────────────────────────────────
   const { nodes: collapsedNodes, edges: collapsedEdges } = useMemo(
     () => buildCollapsedView(displayNodes, displayEdges, expandedSiguns),
@@ -277,6 +455,7 @@ export default function OntologyGraph({
     if (!target || target.obj_type === '시군') return
     const parent = findParentSigun(selectedId, displayEdges)
     if (parent && !expandedSiguns.has(parent)) {
+      setExpandManual(true)
       setExpandedSiguns(prev => new Set(prev).add(parent))
     }
   }, [selectedId, viewNodes, displayNodes, displayEdges, expandedSiguns])
@@ -285,8 +464,8 @@ export default function OntologyGraph({
   const state = useGraphState({
     nodes: viewNodes,
     edges: viewEdges,
-    width: widthProp,
-    height: heightProp,
+    width: graphWidth,
+    height: graphHeight,
     selectedId,
     onSelect,
     onDoubleClick,
@@ -472,13 +651,10 @@ export default function OntologyGraph({
     ctx.save()
     ctx.scale(dpr, dpr)
     const isDark = themeRef.current === 'dark'
-    ctx.fillStyle = isDark ? '#111827' : '#F9FAFB'
-    ctx.fillRect(0, 0, cssW, cssH)
-
     const { k, x, y } = transformRef.current
 
-    // 1. Dot-grid background (in screen space, not world space)
-    drawDotGrid(ctx, cssW, cssH, k, x, y, dotGridPatternRef, dotGridDprRef, isDark)
+    // 1. Background (radial vignette + soft grid)
+    drawCanvasBackground(ctx, cssW, cssH, k, x, y, dotGridPatternRef, dotGridDprRef, isDark)
 
     ctx.save()
     ctx.translate(x, y)
@@ -488,12 +664,12 @@ export default function OntologyGraph({
     const simLinks = linksRef.current
     const focusId = state.hovered?.obj_id ?? selected?.obj_id ?? null
     const focusNeighbors = focusId ? neighborMap.get(focusId) : null
-
-    // Build parallel-edge lookup: pre-computed in useEffect, not rebuilt per frame
     const edgeDirSet = edgeDirSetRef.current
+    const frame = frameRef.current
+    const pulse = 0.5 + 0.5 * Math.sin(frame * 0.08)
 
-    // ── 2. Community halos ───────────────────────────────────────────────────
-    if (communityMapRef.current.size > 0 && k > 0.2) {
+    // ── 2. Community halos (filled soft discs) ───────────────────────────────
+    if (communityMapRef.current.size > 0 && k > 0.15) {
       const communityGroups = new Map<number, SimNode[]>()
       simNodes.forEach(n => {
         const cid = communityMapRef.current.get(n.obj_id)
@@ -504,25 +680,27 @@ export default function OntologyGraph({
       })
       communityGroups.forEach((members, cid) => {
         if (members.length === 0) return
-        void cid
         const cx = members.reduce((s, n) => s + (n.x ?? 0), 0) / members.length
         const cy = members.reduce((s, n) => s + (n.y ?? 0), 0) / members.length
         const maxR =
           Math.max(...members.map(n => Math.hypot((n.x ?? 0) - cx, (n.y ?? 0) - cy))) +
           baseNodeRadius(members[0]) +
-          20
+          28
+        const fill = COMMUNITY_PALETTE[cid % COMMUNITY_PALETTE.length]
         ctx.beginPath()
-        ctx.arc(cx, cy, Math.max(maxR, 30), 0, Math.PI * 2)
-        ctx.strokeStyle = COMMUNITY_HALO_COLOR
-        ctx.lineWidth = 1
+        ctx.arc(cx, cy, Math.max(maxR, 36), 0, Math.PI * 2)
+        ctx.fillStyle = fill
+        ctx.fill()
+        ctx.strokeStyle = fill.replace(/[\d.]+\)$/, '0.45)')
+        ctx.lineWidth = 1.5
         ctx.stroke()
       })
     }
 
-    // ── 3. Geo/Time background grid ──────────────────────────────────────────
+    // ── 3. Geo grid ──────────────────────────────────────────────────────────
     if ((layout as string) === 'geo') {
       const { lines, labels } = buildGeoGrid(width, height)
-      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)'
+      ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.08)'
       ctx.lineWidth = 1
       lines.forEach(l => {
         ctx.beginPath()
@@ -530,63 +708,92 @@ export default function OntologyGraph({
         ctx.lineTo(l.x2, l.y2)
         ctx.stroke()
       })
-      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.35)'
-      ctx.font = '10px sans-serif'
+      ctx.fillStyle = isDark ? 'rgba(226,232,240,0.45)' : 'rgba(51,65,85,0.55)'
+      ctx.font = '600 10px Pretendard, system-ui, sans-serif'
       ctx.textAlign = 'right'
       labels.forEach(l => ctx.fillText(l.text, l.x, l.y))
     }
 
-    // ── 4. Edges ─────────────────────────────────────────────────────────────
+    // ── 4. Edges (관계 타입별 색) ─────────────────────────────────────────────
     const baseOpacity = linkBaseOpacity(k)
 
-    simLinks.forEach(l => {
+    // 반투명 엣지 먼저 → 포커스 엣지 위에
+    const sortedLinks = simLinks.map((l, i) => ({ l, i })).sort((a, b) => {
+      const aFocus = focusId && (
+        (a.l.source as SimNode).obj_id === focusId || (a.l.target as SimNode).obj_id === focusId
+      )
+      const bFocus = focusId && (
+        (b.l.source as SimNode).obj_id === focusId || (b.l.target as SimNode).obj_id === focusId
+      )
+      return (aFocus ? 1 : 0) - (bFocus ? 1 : 0)
+    })
+
+    sortedLinks.forEach(({ l }) => {
       const src = l.source as SimNode
       const tgt = l.target as SimNode
-      const sx = src.x ?? 0
-      const sy = src.y ?? 0
-      const tx2 = tgt.x ?? 0
-      const ty2 = tgt.y ?? 0
+      const sx0 = src.x ?? 0
+      const sy0 = src.y ?? 0
+      const tx0 = tgt.x ?? 0
+      const ty0 = tgt.y ?? 0
 
       const sid = src.obj_id
       const tid = tgt.obj_id
       const hasReverse = edgeDirSet.has(`${tid}|${sid}`)
-
-      let edgeOpacity = baseOpacity
-      if (focusId) {
-        if (sid === focusId || tid === focusId) edgeOpacity = 1
-        else edgeOpacity = Math.max(0.15, baseOpacity * 0.4)
-      }
-
+      const isFocusEdge = !!(focusId && (sid === focusId || tid === focusId))
       const edgeKey = `${sid}|${tid}`
       const isPathEdge = highlightPathEdges.size > 0 && highlightPathEdges.has(edgeKey)
 
-      if (highlightPathEdges.size > 0 && !isPathEdge) {
-        ctx.strokeStyle = DEFAULT_EDGE_COLOR
-        ctx.fillStyle = DEFAULT_EDGE_COLOR
-        ctx.lineWidth = Math.max(1, Math.sqrt(l.weight ?? 1) * 1.1)
-        ctx.globalAlpha = edgeOpacity * 0.12
-      } else if (isPathEdge) {
-        ctx.strokeStyle = ACCENT_COLOR
-        ctx.fillStyle = ACCENT_COLOR
-        ctx.lineWidth = 3
-        ctx.globalAlpha = 1
-      } else {
-        ctx.strokeStyle = DEFAULT_EDGE_COLOR
-        ctx.fillStyle = DEFAULT_EDGE_COLOR
-        const rawW = Math.max(1, Math.sqrt(l.weight ?? 1) * 1.1)
-        const isFocusEdge = focusId && (sid === focusId || tid === focusId)
-        ctx.lineWidth = isFocusEdge ? rawW + 1.5 : rawW
-        ctx.globalAlpha = edgeOpacity
+      const srcR = baseNodeRadius(src)
+      const tgtR = baseNodeRadius(tgt)
+      const { x1, y1, x2, y2 } = edgeEndpoints(sx0, sy0, tx0, ty0, srcR, tgtR)
+
+      const relColor = EDGE_COLORS[l.rel] ?? DEFAULT_EDGE_COLOR
+      let edgeOpacity = baseOpacity
+      if (focusId) {
+        edgeOpacity = isFocusEdge ? 0.95 : Math.max(0.08, baseOpacity * 0.22)
       }
 
-      const curvature = hasReverse ? 0.18 : 0.12
-      const side = hasReverse ? 1 : 0
-      drawEdge(ctx, sx, sy, tx2, ty2, curvature, side, k)
+      let stroke = relColor
+      let lineW = Math.max(1.1, Math.sqrt(l.weight ?? 1) * 1.35)
+
+      if (highlightPathEdges.size > 0 && !isPathEdge) {
+        stroke = DEFAULT_EDGE_COLOR
+        edgeOpacity = 0.08
+        lineW = Math.max(1, Math.sqrt(l.weight ?? 1))
+      } else if (isPathEdge) {
+        stroke = ACCENT_COLOR
+        edgeOpacity = 1
+        lineW = 3.2
+      } else if (isFocusEdge) {
+        lineW += 1.4
+      }
+
+      ctx.globalAlpha = edgeOpacity
+      ctx.strokeStyle = stroke
+      ctx.fillStyle = stroke
+      ctx.lineWidth = lineW
+      ctx.lineCap = 'round'
+      // 포커스 엣지에 은은한 글로우
+      if (isFocusEdge || isPathEdge) {
+        ctx.save()
+        ctx.shadowColor = hexToRgba(stroke, 0.55)
+        ctx.shadowBlur = 8
+        const curvature = hasReverse ? 0.2 : 0.1
+        const side = hasReverse ? 1 : 0
+        drawEdge(ctx, x1, y1, x2, y2, curvature, side, k, true)
+        ctx.restore()
+      } else {
+        const curvature = hasReverse ? 0.2 : 0.1
+        const side = hasReverse ? 1 : 0
+        drawEdge(ctx, x1, y1, x2, y2, curvature, side, k, k > 0.7)
+      }
     })
     ctx.globalAlpha = 1
+    ctx.lineCap = 'butt'
+    ctx.shadowBlur = 0
 
-    // ── 5. Edge labels (LOD: zoom > 0.6) ────────────────────────────────────
-    if (k > 0.6) {
+    // ── 5. Edge labels ───────────────────────────────────────────────────────
+    if (k > 0.55) {
       simLinks.forEach(l => {
         const src = l.source as SimNode
         const tgt = l.target as SimNode
@@ -600,18 +807,36 @@ export default function OntologyGraph({
         )
         if (opacity <= 0) return
         const mx = ((src.x ?? 0) + (tgt.x ?? 0)) / 2
-        const my = ((src.y ?? 0) + (tgt.y ?? 0)) / 2 - 5
+        const my = ((src.y ?? 0) + (tgt.y ?? 0)) / 2 - 6
+        const relColor = EDGE_COLORS[l.rel] ?? DEFAULT_EDGE_COLOR
         ctx.globalAlpha = opacity
-        ctx.font = '500 10px sans-serif'
+        ctx.font = '600 10px Pretendard, system-ui, sans-serif'
         ctx.textAlign = 'center'
-        ctx.fillStyle = isDark ? '#E2E8F0' : '#374151'
-        ctx.fillText(l.rel, mx, my)
+        ctx.textBaseline = 'middle'
+        const tw = ctx.measureText(l.rel).width + 10
+        ctx.fillStyle = isDark ? 'rgba(15,23,42,0.78)' : 'rgba(255,255,255,0.92)'
+        ctx.beginPath()
+        ctx.roundRect(mx - tw / 2, my - 8, tw, 16, 4)
+        ctx.fill()
+        ctx.strokeStyle = hexToRgba(relColor, 0.45)
+        ctx.lineWidth = 1
+        ctx.stroke()
+        ctx.fillStyle = isDark ? '#F1F5F9' : '#1E293B'
+        ctx.fillText(l.rel, mx, my + 0.5)
       })
       ctx.globalAlpha = 1
+      ctx.textBaseline = 'alphabetic'
     }
 
-    // ── 6. Nodes ─────────────────────────────────────────────────────────────
-    simNodes.forEach(n => {
+    // ── 6. Nodes (그라데이션 + 선택 링) ─────────────────────────────────────
+    // 허브/선택 노드를 나중에 그려 가시성 확보
+    const orderedNodes = [...simNodes].sort((a, b) => {
+      const aPri = (a.obj_id === focusId ? 3 : 0) + (a.obj_type === '시군' ? 1 : 0)
+      const bPri = (b.obj_id === focusId ? 3 : 0) + (b.obj_type === '시군' ? 1 : 0)
+      return aPri - bPri
+    })
+
+    orderedNodes.forEach(n => {
       const nx = n.x ?? 0
       const ny = n.y ?? 0
       const memberCount = n.obj_type === '시군' ? parseCollapsedMemberCount(n.props ?? '') : 0
@@ -619,68 +844,96 @@ export default function OntologyGraph({
       const r = memberCount > 0 ? baseR + Math.min(Math.sqrt(memberCount) * 2.4, 20) : baseR
       const isAnomaly = anomalySetRef.current.has(n.obj_id)
       const isFocus = n.obj_id === focusId
+      const isSelected = selected?.obj_id === n.obj_id
       const isNeighbor = focusNeighbors?.has(n.obj_id) ?? false
-      const isHub = (degrees.get(n.obj_id) ?? 0) > hubDegreeThreshold
-      const isPathNodeColor = highlightPath.size > 0 && highlightPath.has(n.obj_id)
-      let color =
-        encoding?.nodeColors.get(n.obj_id) ??
-        (isFocus || isNeighbor || isPathNodeColor
-          ? ACCENT_COLOR
-          : (NODE_COLORS[n.obj_type] ?? (isHub ? HUB_NODE_COLOR : NORMAL_NODE_COLOR)))
+      const isHub = (degrees.get(n.obj_id) ?? 0) > hubDegreeThreshold || n.obj_type === '시군'
+      const isPathNode = highlightPath.size > 0 && highlightPath.has(n.obj_id)
+
+      // 타입 색을 기본으로 유지 — 포커스/이웃은 링·밝기로 강조 (색 덮어쓰기 최소화)
+      const typeColor = NODE_COLORS[n.obj_type] ?? (isHub ? HUB_NODE_COLOR : NORMAL_NODE_COLOR)
+      let color = encoding?.nodeColors.get(n.obj_id) ?? typeColor
+      if (isPathNode) color = ACCENT_COLOR
+      if (isFocus || isSelected) color = lightenHex(typeColor, 0.08)
 
       let nodeOpacity = 1
-      if (focusId && !isFocus && !isNeighbor) nodeOpacity = 0.15
-      const isPathNode = highlightPath.size > 0 && highlightPath.has(n.obj_id)
-      if (highlightPath.size > 0 && !isPathNode) nodeOpacity = Math.min(nodeOpacity, 0.15)
+      if (focusId && !isFocus && !isNeighbor) nodeOpacity = 0.18
+      if (highlightPath.size > 0 && !isPathNode) nodeOpacity = Math.min(nodeOpacity, 0.18)
 
       ctx.globalAlpha = nodeOpacity
 
-      // Anomaly outline (dashed, replaces glow)
+      // 선택/포커스 펄스 링
+      if (isSelected || isFocus) {
+        ctx.save()
+        const ringR = r + 5 + pulse * 3
+        ctx.beginPath()
+        ctx.arc(nx, ny, ringR, 0, Math.PI * 2)
+        ctx.strokeStyle = hexToRgba(ACCENT_COLOR, 0.35 + pulse * 0.25)
+        ctx.lineWidth = 2.5
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.arc(nx, ny, r + 3, 0, Math.PI * 2)
+        ctx.strokeStyle = ACCENT_COLOR
+        ctx.lineWidth = 2
+        ctx.stroke()
+        ctx.restore()
+      }
+
+      // Anomaly outline
       if (isAnomaly) {
         ctx.save()
         ctx.setLineDash([3, 2])
         ctx.beginPath()
-        ctx.arc(nx, ny, r + 4, 0, Math.PI * 2)
+        ctx.arc(nx, ny, r + 5, 0, Math.PI * 2)
         ctx.strokeStyle = '#EF4444'
-        ctx.lineWidth = 1.5
+        ctx.lineWidth = 1.75
         ctx.stroke()
         ctx.setLineDash([])
         ctx.restore()
       }
 
-      // Status ring — error only
+      // Status ring — error
       const nodeStatus = nodeStatusCacheRef.current.get(n.obj_id) ?? 'ok'
       if (nodeStatus === 'error') {
         ctx.save()
-        const outerR = r + 6
         ctx.strokeStyle = '#EF4444'
         ctx.lineWidth = 2.5
         ctx.globalAlpha = nodeOpacity
         ctx.beginPath()
-        ctx.arc(nx, ny, outerR, 0, Math.PI * 2)
+        ctx.arc(nx, ny, r + 6, 0, Math.PI * 2)
         ctx.stroke()
-        // ! badge
         ctx.fillStyle = '#EF4444'
         ctx.beginPath()
-        ctx.arc(nx + r * 0.7, ny - r * 0.7, 5, 0, Math.PI * 2)
+        ctx.arc(nx + r * 0.72, ny - r * 0.72, 5.5, 0, Math.PI * 2)
         ctx.fill()
         ctx.fillStyle = '#fff'
-        ctx.font = 'bold 6px sans-serif'
+        ctx.font = 'bold 7px system-ui, sans-serif'
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
-        ctx.fillText('!', nx + r * 0.7, ny - r * 0.7)
+        ctx.fillText('!', nx + r * 0.72, ny - r * 0.72)
         ctx.textBaseline = 'alphabetic'
+        ctx.restore()
+      } else if (nodeStatus === 'building') {
+        // 수집중 — 회전 점선 링
+        ctx.save()
+        ctx.setLineDash([4, 3])
+        ctx.lineDashOffset = -frame * 0.4
+        ctx.strokeStyle = '#3B82F6'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.arc(nx, ny, r + 5, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.setLineDash([])
         ctx.restore()
       }
 
-      // Collapsed 시군 meta-node — composition ring (소속 유형 구성비) + member count badge
+      // Collapsed 시군 composition ring
       if (memberCount > 0) {
         const breakdown = parseCollapsedBreakdown(n.props ?? '')
         if (breakdown.length > 0) {
           ctx.save()
           ctx.globalAlpha = nodeOpacity
-          const ringR = r + 4
-          const gap = 0.05
+          const ringR = r + 5
+          const gap = 0.04
           let angle = -Math.PI / 2
           breakdown.forEach(({ type, count }) => {
             const span = (count / memberCount) * (Math.PI * 2) - gap
@@ -688,7 +941,8 @@ export default function OntologyGraph({
             ctx.beginPath()
             ctx.arc(nx, ny, ringR, angle, angle + span)
             ctx.strokeStyle = NODE_COLORS[type] ?? HUB_NODE_COLOR
-            ctx.lineWidth = 3
+            ctx.lineWidth = 3.5
+            ctx.lineCap = 'butt'
             ctx.stroke()
             angle += span + gap
           })
@@ -699,54 +953,76 @@ export default function OntologyGraph({
         ctx.globalAlpha = nodeOpacity
         ctx.fillStyle = ACCENT_COLOR
         ctx.beginPath()
-        ctx.arc(nx + r * 0.7, ny + r * 0.7, 7, 0, Math.PI * 2)
+        ctx.arc(nx + r * 0.72, ny + r * 0.72, 8, 0, Math.PI * 2)
         ctx.fill()
+        ctx.strokeStyle = isDark ? 'rgba(15,23,42,0.6)' : 'rgba(255,255,255,0.9)'
+        ctx.lineWidth = 1.5
+        ctx.stroke()
         ctx.fillStyle = '#fff'
-        ctx.font = 'bold 8px sans-serif'
+        ctx.font = 'bold 8px Pretendard, system-ui, sans-serif'
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
-        ctx.fillText(String(memberCount), nx + r * 0.7, ny + r * 0.7)
+        ctx.fillText(String(memberCount), nx + r * 0.72, ny + r * 0.72 + 0.5)
         ctx.textBaseline = 'alphabetic'
         ctx.restore()
       }
 
-      // Main circle
-      ctx.beginPath()
-      ctx.arc(nx, ny, r, 0, Math.PI * 2)
-      ctx.fillStyle = color
-      ctx.fill()
-      const sw = lodStrokeWidth(k, isFocus)
+      // Main disc with gradient + highlight
+      drawNodeDisc(ctx, nx, ny, r, color, isDark, isFocus || isSelected, isHub)
+
+      const sw = lodStrokeWidth(k, isFocus || isSelected)
       if (sw > 0) {
+        ctx.beginPath()
+        ctx.arc(nx, ny, r, 0, Math.PI * 2)
         ctx.strokeStyle = isAnomaly
           ? '#EF4444'
-          : encoding?.nodeStrokes.get(n.obj_id) ?? (isDark ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.9)')
-        ctx.lineWidth = isAnomaly ? 2 : sw
+          : encoding?.nodeStrokes.get(n.obj_id)
+            ?? (isDark ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.95)')
+        ctx.lineWidth = isAnomaly ? 2.2 : sw
         ctx.stroke()
       }
 
-      // Node label (LOD: zoom > 0.35)
+      // 시군 허브 내부 점 마커
+      if (n.obj_type === '시군' && r >= 12) {
+        ctx.beginPath()
+        ctx.arc(nx, ny, Math.max(2.2, r * 0.18), 0, Math.PI * 2)
+        ctx.fillStyle = isDark ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.95)'
+        ctx.fill()
+      }
+
+      // Node label
       const labelOpacity = nodeLabelOpacity(n, k, showNodeLabels, focusId, focusNeighbors)
       if (labelOpacity > 0) {
-        const maxLen = 10
+        const maxLen = n.obj_type === '시군' ? 12 : 11
         const labelText = n.label.length > maxLen ? `${n.label.slice(0, maxLen)}…` : n.label
-        const fontSize = 9
-        ctx.font = `600 ${fontSize}px sans-serif`
+        const fontSize = n.obj_type === '시군' ? 11 : 9.5
+        ctx.font = `600 ${fontSize}px Pretendard, system-ui, sans-serif`
         ctx.textAlign = 'center'
-        ctx.textBaseline = 'alphabetic'
-        const tw = Math.min(n.label.length, 10) * 5.5 + 4
+        ctx.textBaseline = 'middle'
+        const metrics = ctx.measureText(labelText)
+        const tw = metrics.width + 12
+        const th = fontSize + 8
         const lx = nx - tw / 2
-        const ly = ny + r + 4
+        const ly = ny + r + 6
 
         ctx.globalAlpha = nodeOpacity * labelOpacity
-        ctx.fillStyle = isDark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.88)'
+        // 라벨 배경
+        ctx.fillStyle = isDark ? 'rgba(15,23,42,0.82)' : 'rgba(255,255,255,0.94)'
         ctx.beginPath()
-        ctx.roundRect(lx, ly - 2, tw, 14, 3)
+        ctx.roundRect(lx, ly, tw, th, 5)
         ctx.fill()
-        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'
-        ctx.lineWidth = 0.5
+        // 타입 색 좌측 액센트 바
+        ctx.fillStyle = typeColor
+        ctx.beginPath()
+        ctx.roundRect(lx, ly + 2, 3, th - 4, 1.5)
+        ctx.fill()
+        ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.25)' : 'rgba(15,23,42,0.08)'
+        ctx.lineWidth = 0.75
+        ctx.beginPath()
+        ctx.roundRect(lx, ly, tw, th, 5)
         ctx.stroke()
-        ctx.fillStyle = isDark ? '#fff' : '#111827'
-        ctx.fillText(labelText, nx, ly + 9)
+        ctx.fillStyle = isDark ? '#F8FAFC' : '#0F172A'
+        ctx.fillText(labelText, nx + 1, ly + th / 2 + 0.5)
       }
 
       ctx.globalAlpha = 1
@@ -756,12 +1032,13 @@ export default function OntologyGraph({
     ctx.restore()
     ctx.restore()
 
-    // Increment frame counter for animations
     frameRef.current++
 
-    // Re-schedule if any building nodes need animation
-    const hasBuilding = nodesRef.current.some(n => nodeStatusCacheRef.current.get(n.obj_id) === 'building')
-    if (hasBuilding) {
+    // 선택/수집중 애니메이션 재스케줄
+    const needsAnim =
+      !!selected ||
+      nodesRef.current.some(n => nodeStatusCacheRef.current.get(n.obj_id) === 'building')
+    if (needsAnim) {
       rafRef.current = requestAnimationFrame(drawFrame)
     }
   }
@@ -1126,8 +1403,14 @@ export default function OntologyGraph({
         const rect = canvas.getBoundingClientRect()
         const node = getNodeAt(e.clientX - rect.left, e.clientY - rect.top)
         if (!node) return
-        if (node.obj_type === '시군' && !expandedSiguns.has(node.obj_id)) {
-          setExpandedSiguns(prev => new Set(prev).add(node.obj_id))
+        if (node.obj_type === '시군') {
+          setExpandManual(true)
+          setExpandedSiguns(prev => {
+            const next = new Set(prev)
+            if (next.has(node.obj_id)) next.delete(node.obj_id)
+            else next.add(node.obj_id)
+            return next
+          })
           return
         }
         onDoubleClick?.({ ...node })
@@ -1164,35 +1447,55 @@ export default function OntologyGraph({
           edges.find(e => e.dst === d.obj_id && e.src.startsWith('sigun:'))?.src ??
           edges.find(e => e.src === d.obj_id && e.dst.startsWith('sigun:'))?.dst
         return clusterCenters.get(parent ?? '')?.x ?? width / 2
-      }).strength(0.08)
+      }).strength(0.12)
       const clusterForceY = forceY<SimNode>(d => {
         if (d.obj_type === '시군') return clusterCenters.get(d.obj_id)?.y ?? height / 2
         const parent =
           edges.find(e => e.dst === d.obj_id && e.src.startsWith('sigun:'))?.src ??
           edges.find(e => e.src === d.obj_id && e.dst.startsWith('sigun:'))?.dst
         return clusterCenters.get(parent ?? '')?.y ?? height / 2
-      }).strength(0.08)
+      }).strength(0.12)
 
       const sim = forceSimulation<SimNode>(simNodes)
 
       if (effectiveLayout === 'force') {
-        const linkDistance = Math.min(180, Math.max(45, 700 / Math.sqrt(simNodes.length)))
+        // 노드 수에 따라 링크 거리·척력 스케일 — 뭉침(hairball) 완화
+        const nCount = Math.max(simNodes.length, 1)
+        const linkDistance = Math.min(220, Math.max(55, 920 / Math.sqrt(nCount)))
+        const charge = Math.min(-220, Math.max(-720, -38 * Math.sqrt(nCount)))
         sim
-          .force('link', forceLink<SimNode, SimLink>(simLinks).id(d => d.obj_id).distance(linkDistance).strength(0.5))
-          .force('charge', forceManyBody<SimNode>().strength(-400).distanceMax(400))
-          .force('center', forceCenter(width / 2, height / 2).strength(0.03))
+          .force(
+            'link',
+            forceLink<SimNode, SimLink>(simLinks)
+              .id(d => d.obj_id)
+              .distance(d => {
+                const s = d.source as SimNode
+                const t = d.target as SimNode
+                const hubBoost = s.obj_type === '시군' || t.obj_type === '시군' ? 1.15 : 1
+                return linkDistance * hubBoost
+              })
+              .strength(0.42)
+          )
+          .force(
+            'charge',
+            forceManyBody<SimNode>()
+              .strength(d => (d.obj_type === '시군' ? charge * 1.35 : charge))
+              .distanceMax(520)
+          )
+          .force('center', forceCenter(width / 2, height / 2).strength(0.025))
           .force('clusterX', clusterForceX)
           .force('clusterY', clusterForceY)
           .force(
             'collide',
             forceCollide<SimNode>(d => {
-              const base = d.obj_type === '시군' ? 18 : 9
-              return base + Math.min((d.degree ?? 0) * 0.5, 5) + 6
-            }).iterations(3)
+              const base = d.obj_type === '시군' ? 22 : 11
+              return base + Math.min((d.degree ?? 0) * 0.55, 6) + 10
+            }).iterations(4)
           )
-          .alphaDecay(0.02)
+          .alphaDecay(0.018)
+          .velocityDecay(0.32)
         if (workerPositions && workerPositions.size > 0) {
-          sim.alpha(0.25).restart()
+          sim.alpha(0.28).restart()
         }
       } else {
         sim
@@ -1200,10 +1503,10 @@ export default function OntologyGraph({
           .force(
             'collide',
             forceCollide<SimNode>(d => {
-              const base = d.obj_type === '시군' ? 18 : 9
-              return base + Math.min((d.degree ?? 0) * 0.5, 5) + 3
+              const base = d.obj_type === '시군' ? 20 : 10
+              return base + Math.min((d.degree ?? 0) * 0.5, 5) + 4
             })
-              .strength(0.4)
+              .strength(0.45)
               .iterations(3)
           )
           .alphaDecay(0.03)
@@ -1276,85 +1579,168 @@ export default function OntologyGraph({
 
   const selectedProps = selected ? parseProps(selected.props) : {}
 
+  const expandAll = () => {
+    setExpandManual(true)
+    setExpandedSiguns(new Set(allSigunIds))
+    setEgoNodeId(null)
+  }
+  const collapseAll = () => {
+    setExpandManual(true)
+    setExpandedSiguns(new Set())
+    setEgoNodeId(null)
+  }
+
   return (
-    <div className="space-y-3">
-      <GraphToolbar
-        layout={layout}
-        onLayoutChange={handleLayoutChange}
-        paused={paused}
-        onTogglePhysics={togglePhysics}
-        onReheat={resetLayout}
-        onFit={fitToBounds}
-        onZoomIn={() => zoomBy(1.3)}
-        onZoomOut={() => zoomBy(0.77)}
-        onResetZoom={resetZoom}
-        fullscreen={fullscreen}
-        onToggleFullscreen={toggleFullscreen}
-        exporting={exporting}
-        onExportPng={exportPng}
-        activeRels={activeRels}
-        relTypes={relTypes}
-        edgeColors={EDGE_COLORS}
-        showNodeLabels={showNodeLabels}
-        onToggleNodeLabels={() => setShowNodeLabels(p => !p)}
-        showRelLabels={showRelLabels}
-        onToggleRelLabels={() => setShowRelLabels(p => !p)}
-        onToggleRel={toggleRel}
-        nodes={displayNodes}
-        years={allYears}
-        yearFilter={yearFilter}
-        onYearChange={setYearFilter}
-      />
+    <div className={fillContainer ? 'h-full flex flex-col' : 'space-y-3'}>
+      <div className={fillContainer ? 'absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[min(960px,94%)]' : ''}>
+        <div className={fillContainer ? 'rounded-xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700 shadow-lg px-2 py-1.5' : ''}>
+          <GraphToolbar
+            layout={layout}
+            onLayoutChange={handleLayoutChange}
+            paused={paused}
+            onTogglePhysics={togglePhysics}
+            onReheat={resetLayout}
+            onFit={fitToBounds}
+            onZoomIn={() => zoomBy(1.3)}
+            onZoomOut={() => zoomBy(0.77)}
+            onResetZoom={resetZoom}
+            fullscreen={fullscreen}
+            onToggleFullscreen={toggleFullscreen}
+            exporting={exporting}
+            onExportPng={exportPng}
+            activeRels={activeRels}
+            relTypes={relTypes}
+            edgeColors={EDGE_COLORS}
+            showNodeLabels={showNodeLabels}
+            onToggleNodeLabels={() => setShowNodeLabels(p => !p)}
+            showRelLabels={showRelLabels}
+            onToggleRelLabels={() => setShowRelLabels(p => !p)}
+            onToggleRel={toggleRel}
+            nodes={displayNodes}
+            years={allYears}
+            yearFilter={yearFilter}
+            onYearChange={setYearFilter}
+          />
+          {/* 전개/접기 퀵 액션 */}
+          <div className="flex items-center gap-1.5 mt-1.5 px-1 pb-0.5">
+            <button
+              type="button"
+              onClick={expandAll}
+              className="text-[11px] px-2 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
+            >
+              전체 전개
+            </button>
+            <button
+              type="button"
+              onClick={collapseAll}
+              className="text-[11px] px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 bg-slate-50/80 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              시군만 보기
+            </button>
+            {egoNodeId && (
+              <button
+                type="button"
+                onClick={() => setEgoNodeId(null)}
+                className="text-[11px] px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40"
+              >
+                에고 모드 해제
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
 
       <div
-        ref={wrapRef}
-        className="relative bg-gray-50 dark:bg-gray-900 rounded-lg overflow-hidden"
-        style={{ height: fullscreen ? '100vh' : height }}
+        ref={node => {
+          // wrapRef(useGraphState) + measureRef 동시 연결
+          ;(wrapRef as React.MutableRefObject<HTMLDivElement | null>).current = node
+          ;(measureRef as React.MutableRefObject<HTMLDivElement | null>).current = node
+        }}
+        className={`relative overflow-hidden ${
+          fillContainer
+            ? 'flex-1 min-h-0 h-full'
+            : 'bg-slate-100 dark:bg-slate-950 rounded-2xl ring-1 ring-slate-200/80 dark:ring-slate-700/80 shadow-sm'
+        }`}
+        style={fillContainer || fullscreen ? { height: fullscreen ? '100vh' : '100%' } : { height }}
       >
         {/* Analysis overlay legend */}
         {encoding && encoding.legend.length > 0 && (
-          <div className="absolute top-3 left-3 bg-gray-900/80 backdrop-blur-sm text-white text-xs rounded-xl p-3 space-y-1.5 z-10 shadow-lg border border-white/10 max-w-[180px]">
-            <div className="font-semibold text-gray-200 mb-1">분석 오버레이</div>
+          <div className="absolute top-3 left-3 bg-slate-900/88 backdrop-blur-md text-white text-xs rounded-xl p-3 space-y-1.5 z-10 shadow-xl border border-white/10 max-w-[200px]">
+            <div className="font-semibold text-slate-100 mb-1 tracking-tight">분석 오버레이</div>
             {encoding.legend.map((item, i) => (
               <div key={i} className="flex items-center gap-2">
                 {item.type === 'node' ? (
-                  <div className="w-3 h-3 rounded-full ring-2 ring-white/20" style={{ backgroundColor: item.color }} />
+                  <div className="w-3 h-3 rounded-full ring-2 ring-white/20 shadow-sm" style={{ backgroundColor: item.color }} />
                 ) : (
-                  <div className="w-6 h-1 rounded" style={{ backgroundColor: item.color }} />
+                  <div className="w-6 h-1.5 rounded-full" style={{ backgroundColor: item.color }} />
                 )}
-                <span className="text-gray-100 truncate">{item.label}</span>
+                <span className="text-slate-100 truncate">{item.label}</span>
               </div>
             ))}
           </div>
         )}
 
-        {/* Legend */}
-        <div className="absolute top-3 right-3 bg-gray-900/80 backdrop-blur-sm text-white text-xs rounded-xl p-3 space-y-1.5 z-10 shadow-lg border border-white/10">
-          <div className="font-semibold text-gray-200 mb-1">노드 타입</div>
-          {Object.entries(NODE_COLORS).map(([k, c]) => (
-            <div key={k} className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full ring-2 ring-white/20" style={{ backgroundColor: c }} />
-              <span className="text-gray-100">{k}</span>
+        {/* Legend — 접기/펼치기 + 스크롤 */}
+        <div className="absolute top-3 right-3 z-10 max-w-[200px]">
+          <button
+            type="button"
+            onClick={() => setLegendOpen(v => !v)}
+            className="w-full flex items-center justify-between gap-2 bg-slate-900/88 backdrop-blur-md text-white text-xs rounded-xl px-3 py-2 shadow-xl border border-white/10 hover:bg-slate-800/95 transition-colors"
+            aria-expanded={legendOpen}
+          >
+            <span className="font-semibold tracking-tight">범례</span>
+            <span className="text-slate-400 text-[10px]">{legendOpen ? '접기' : '펼치기'}</span>
+          </button>
+          {legendOpen && (
+            <div className="mt-1.5 bg-slate-900/88 backdrop-blur-md text-white text-xs rounded-xl p-3 space-y-2 shadow-xl border border-white/10 max-h-[min(420px,55vh)] overflow-y-auto">
+              <div>
+                <div className="font-semibold text-slate-200 mb-1.5 text-[10px] uppercase tracking-wider">노드 타입</div>
+                <div className="space-y-1">
+                  {Object.entries(NODE_COLORS).map(([type, c]) => (
+                    <div key={type} className="flex items-center gap-2">
+                      <div
+                        className="w-3 h-3 rounded-full ring-2 ring-white/15 shadow-sm flex-shrink-0"
+                        style={{
+                          background: `radial-gradient(circle at 35% 30%, ${c}dd, ${c})`,
+                        }}
+                      />
+                      <span className="text-slate-100 truncate">{type}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {Object.keys(EDGE_COLORS).length > 0 && (
+                <div className="border-t border-white/10 pt-2">
+                  <div className="font-semibold text-slate-200 mb-1.5 text-[10px] uppercase tracking-wider">관계 타입</div>
+                  <div className="space-y-1">
+                    {Object.entries(EDGE_COLORS).map(([rel, c]) => (
+                      <div key={rel} className="flex items-center gap-2">
+                        <div className="w-6 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: c }} />
+                        <span className="text-slate-100 truncate">{rel}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="border-t border-white/10 pt-2 text-[10px] text-slate-400 leading-relaxed">
+                더블클릭: 시군 전개 · 우클릭: 메뉴 · Shift+클릭: 경로
+              </div>
             </div>
-          ))}
-          <div className="border-t border-white/20 my-1.5" />
-          <div className="font-semibold text-gray-200 mb-1">관계 타입</div>
-          {Object.entries(EDGE_COLORS).map(([k, c]) => (
-            <div key={k} className="flex items-center gap-2">
-              <div className="w-6 h-1 rounded" style={{ backgroundColor: c }} />
-              <span className="text-gray-100">{k}</span>
-            </div>
-          ))}
+          )}
         </div>
 
         {/* Stats */}
-        <div className="absolute bottom-3 left-3 bg-black/60 text-white text-[10px] rounded-lg px-2.5 py-1.5 z-10 space-y-0.5">
-          <div>노드 {viewNodes.length}개 · 엣지 {viewEdges.length}개</div>
-          {layout && <div>레이아웃: {layout}</div>}
-          {state.workerLoading && <div>Worker 레이아웃 계산 중...</div>}
-          {selected && <div>선택: {selected.label}</div>}
+        <div className="absolute bottom-3 left-3 bg-slate-900/75 backdrop-blur-md text-white text-[10px] rounded-xl px-3 py-2 z-10 space-y-0.5 border border-white/10 shadow-lg">
+          <div className="font-medium text-slate-100">노드 {viewNodes.length} · 엣지 {viewEdges.length}</div>
+          {layout && (
+            <div className="text-slate-400">
+              레이아웃: {layout === 'force' ? '표준' : layout === 'hierarchical' ? '계층' : '지도'}
+            </div>
+          )}
+          {state.workerLoading && <div className="text-indigo-300">Worker 레이아웃 계산 중...</div>}
+          {selected && <div className="text-indigo-200 truncate max-w-[200px]">선택: {selected.label}</div>}
           {state.hovered && state.hovered.obj_id !== selected?.obj_id && (
-            <div>포인터: {state.hovered.label}</div>
+            <div className="text-slate-400 truncate max-w-[200px]">포인터: {state.hovered.label}</div>
           )}
         </div>
 

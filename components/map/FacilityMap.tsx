@@ -144,6 +144,22 @@ export default function FacilityMap({ facilities }: Props) {
   const searchRef = useRef<HTMLInputElement>(null)
   const listItemRefs = useRef<Record<string, HTMLDivElement | null>>({})
 
+  // 온톨로지 등에서 ?lat=&lng=&q= 로 진입 시 중심·검색어 적용
+  useEffect(() => {
+    const lat = parseFloat(searchParams?.get('lat') ?? '')
+    const lng = parseFloat(searchParams?.get('lng') ?? '')
+    const q = searchParams?.get('q') ?? searchParams?.get('sgg') ?? ''
+    if (q) setSearch(q)
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      setMapCenter({ lat, lng })
+      // 맵 인스턴스 준비 후 중심 이동
+      const t = window.setTimeout(() => {
+        mapRef.current?.setCenter(lat, lng)
+      }, 400)
+      return () => window.clearTimeout(t)
+    }
+  }, [searchParams])
+
   // 목록에서 선택된 시설로 스크롤
   useEffect(() => {
     if (!showList || !selectedFacility) return

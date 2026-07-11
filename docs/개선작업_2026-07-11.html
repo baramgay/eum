@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>이음(EUM) 플랫폼 개선 작업 기록 — 2026-07-11</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root {
+    --gray-50:#fafafa; --gray-100:#f4f4f5; --gray-200:#e4e4e7; --gray-300:#d4d4d8;
+    --gray-500:#71717a; --gray-600:#52525b; --gray-700:#3f3f46; --gray-900:#18181b;
+    --accent:#2563eb; --ok:#059669; --warn:#d97706;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Pretendard',sans-serif; background:var(--gray-50); color:var(--gray-900); line-height:1.65; }
+  .wrap { max-width:960px; margin:0 auto; padding:48px 24px 96px; }
+  header { border-bottom:1px solid var(--gray-200); padding-bottom:24px; margin-bottom:32px; }
+  header h1 { font-size:26px; font-weight:700; letter-spacing:-0.02em; }
+  header p { color:var(--gray-500); font-size:14px; margin-top:8px; }
+  h2 { font-size:18px; font-weight:700; margin:40px 0 14px; padding-left:12px; border-left:3px solid var(--accent); }
+  h3 { font-size:15px; font-weight:600; margin:20px 0 8px; color:var(--gray-700); }
+  p, li { font-size:14.5px; color:var(--gray-700); }
+  ul { padding-left:22px; margin:8px 0 16px; }
+  li { margin-bottom:6px; }
+  table { width:100%; border-collapse:collapse; margin:12px 0 24px; font-size:13.5px; background:#fff; }
+  th { background:var(--gray-100); text-align:left; padding:9px 12px; font-weight:600; color:var(--gray-600); border-bottom:1px solid var(--gray-200); }
+  td { padding:9px 12px; border-bottom:1px solid var(--gray-100); vertical-align:top; }
+  code { background:var(--gray-100); padding:1px 6px; border-radius:4px; font-size:12.5px; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px; }
+  .done { background:#d1fae5; color:#065f46; }
+  .shipped { background:#dbeafe; color:#1e40af; }
+  .skip { background:var(--gray-100); color:var(--gray-500); }
+  .card { background:#fff; border:1px solid var(--gray-200); border-radius:8px; padding:18px 22px; margin-bottom:12px; }
+  .summary-box { background:#fff; border:1px solid var(--gray-200); border-radius:8px; padding:22px; margin-bottom:20px; }
+  .summary-box strong { color:var(--gray-900); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:700px) { .grid2 { grid-template-columns:1fr; } }
+  footer { margin-top:56px; padding-top:18px; border-top:1px solid var(--gray-200); font-size:12.5px; color:var(--gray-500); }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>이음(EUM) 플랫폼 개선 작업 기록</h1>
+  <p>작성 2026-07-11 · 배포 URL: <a href="https://eum-sepia.vercel.app" target="_blank" rel="noopener">eum-sepia.vercel.app</a> · 리포: baramgay/eum</p>
+</header>
+
+<div class="summary-box">
+  <p><strong>요약.</strong> 온톨로지 그래프 시각화·UX를 전면 재구성하고, 분석 탭 검증 UX·세션 배너·AI 동기·지도 연동·E2E·CI를 개선한 뒤 Vercel production에 배포했다. 본 문서는 2026-07-02 개선방향(<code>개선방향_2026-07-02.html</code>) 대비 <strong>실제 완료·배포된 항목</strong>을 기록한다.</p>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h3>배포</h3>
+    <p><span class="badge shipped">Vercel prod</span> alias <code>eum-sepia.vercel.app</code></p>
+    <p class="meta" style="font-size:12.5px;color:var(--gray-500);margin-top:8px;">로컬 <code>vercel --prod</code> 및 이후 git push 기준</p>
+  </div>
+  <div class="card">
+    <h3>검증</h3>
+    <p><code>tsc --noEmit</code> 통과 · 관련 Jest(layout/ontology-utils/api client 등) 통과</p>
+  </div>
+</div>
+
+<h2>1. 온톨로지 그래프 (핵심)</h2>
+<table>
+  <tr><th>항목</th><th>내용</th><th>상태</th></tr>
+  <tr><td>캔버스 비주얼</td><td>관계 타입 색 엣지, 노드 그라데이션·그림자, 선택 펄스 링, 배경 비네트</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>시군 전개</td><td>기본 전체 전개(≤200노드) · 전체 전개/시군만 보기 · 더블클릭 토글</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>레이아웃 UX</td><td>3열 → 몰입형 전면 캔버스 + 플로팅 목록/상세</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>기본 진입</td><td>기본 탭=그래프 · 실데이터 없으면 산업 클러스터 샘플 자동 로드</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>타입 색</td><td>스키마 object_type 고정 시맨틱 팔레트 확장</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>지도 연동</td><td>노드 상세 「지도」 → <code>/map?lat=&amp;lng=&amp;q=</code></td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>모바일</td><td>목록 기본 접힘, 상세 하단 시트</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>E2E</td><td><code>ontology-graph.spec.ts</code> 몰입형 UI 기준 재작성</td><td><span class="badge done">완료</span></td></tr>
+</table>
+<p>주요 파일: <code>OntologyGraph.tsx</code>, <code>GraphTab.tsx</code>, <code>OntologyClient.tsx</code>, <code>layout-helpers.ts</code>, <code>ontology-utils.ts</code>, <code>NodeProfile.tsx</code>, <code>NodeListPanel.tsx</code></p>
+
+<h2>2. 분석·운영·기타 UX</h2>
+<table>
+  <tr><th>항목</th><th>내용</th><th>상태</th></tr>
+  <tr><td>분석 탭</td><td>사전 검증 실패 시 API 미호출 · 422 UI 메시지 · 레벨 수 배지 · 실행 버튼 비활성 이유</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>API 로깅</td><td>4xx를 info로 (콘솔/노이즈 감소)</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>세션 배너</td><td>만료·갱신 실패 안내 가시성 강화</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>헤더 쿼터</td><td>전역 AI 일일 쿼터 배지</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>AI 대화</td><td>서버 대화 목록 병합 강화</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>지도 URL</td><td>FacilityMap이 lat/lng/q 파라미터 반영</td><td><span class="badge done">완료</span></td></tr>
+  <tr><td>Deploy CI</td><td>concurrency · workflow_dispatch</td><td><span class="badge done">완료</span></td></tr>
+</table>
+
+<h2>3. 2026-07-02 개선방향 대비 정리</h2>
+<table>
+  <tr><th>당시 항목</th><th>2026-07-11 시점</th></tr>
+  <tr><td>P0-1 배포 자동화</td><td>이미 활성 확인 + concurrency 보강</td></tr>
+  <tr><td>P0-2 세션 갱신</td><td>재시도·배너 기존 구현 확인 + 배너 UI 강화</td></tr>
+  <tr><td>P1 분석 집단 변수 UX</td><td>검증·레벨 배지·실행 안내 강화</td></tr>
+  <tr><td>P1 422 콘솔</td><td>사전 검증·4xx 로깅 완화</td></tr>
+  <tr><td>P2 postgres 커넥터</td><td>이미 실구현 확인 (추가 작업 없음)</td></tr>
+  <tr><td>P2 온톨로지 지도</td><td>geo·Kakao·노드→지도 딥링크 보강</td></tr>
+  <tr><td>P2 AI 동기화</td><td>서버 목록 우선 병합</td></tr>
+  <tr><td>P2 사용자 쿼터</td><td>헤더 전역 배지</td></tr>
+  <tr><td>공공클라우드·다국어 등</td><td><span class="badge skip">범위 외</span></td></tr>
+</table>
+
+<h2>4. 확인 경로</h2>
+<ul>
+  <li>온톨로지: <a href="https://eum-sepia.vercel.app/ontology">/ontology</a> (로그인 필요)</li>
+  <li>분석: <a href="https://eum-sepia.vercel.app/analytics">/analytics</a></li>
+  <li>지도: <a href="https://eum-sepia.vercel.app/map">/map</a></li>
+  <li>테스트 계정: 리포 <code>test_accounts.txt</code></li>
+</ul>
+
+<footer>
+  관련 문서: <code>개선방향_2026-07-02.html</code> (방향 수립) · 본 파일 (실작업·배포 기록)<br>
+  작성: Grok 세션 2026-07-11 · 경남빅데이터센터 이음 플랫폼
+</footer>
+
+</div>
+</body>
+</html>

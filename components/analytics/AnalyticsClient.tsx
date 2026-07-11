@@ -1234,6 +1234,15 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
 
   async function runAnalysis() {
     if (!session || !selectedAnalysis) return
+    // 사전 검증 실패는 네트워크 호출 없이 UI 메시지로만 처리 (422 콘솔 노이즈 방지)
+    const pre = buildValidation()
+    if (!pre.ok) {
+      setResult({
+        ok: false,
+        error: pre.messages.join(' · ') || '분석 조건을 확인하세요.',
+      })
+      return
+    }
     setRunning(true); setResult(null); setNarration(null)
     try {
       const payload: Record<string, unknown> = {
@@ -1247,7 +1256,28 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      const json = await res.json()
+      let json: AnalysisResult & { error?: string; ok?: boolean }
+      try {
+        json = await res.json()
+      } catch {
+        // 본문 파싱 실패 — 예상된 4xx는 조용히 사용자 메시지로
+        setResult({
+          ok: false,
+          error: res.status === 422
+            ? '분석 조건이 맞지 않습니다. 변수·레벨 선택을 확인하세요.'
+            : `분석 요청 실패 (${res.status})`,
+        })
+        return
+      }
+      // 422 등 검증 실패: throw 없이 결과 패널에만 표시 (브라우저 콘솔 오염 방지)
+      if (!res.ok || json.ok === false) {
+        setResult({
+          ok: false,
+          error: json.error
+            || (res.status === 422 ? '분석 조건을 확인하세요. (변수 타입·레벨·표본 수)' : `분석 실패 (${res.status})`),
+        })
+        return
+      }
       setResult(json)
       if (json.ok) {
         fetchNarration(selectedAnalysis.id, json as AnalysisResult)
@@ -1271,7 +1301,8 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
         }).then(() => loadRuns()).catch(() => {})
       }
     } catch (e) {
-      setResult({ ok: false, error: String(e) })
+      // 네트워크 오류만 여기로 옴 — 검증 오류와 구분
+      setResult({ ok: false, error: e instanceof Error ? e.message : String(e) })
     } finally {
       setRunning(false)
     }
@@ -1874,6 +1905,7 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
                                 key={col.name}
                                 onClick={() => assignVariable(slot.key, col.name, slot.multi)}
                                 disabled={tooFewLevels}
+                                title={tooFewLevels ? '레벨이 1개라 집단 비교에 사용할 수 없습니다' : `${col.name} (레벨 ${levelCount || '—'}개)`}
                                 className={`w-full text-left px-3 py-2 text-sm border-b border-gray-100 dark:border-gray-700 last:border-0 flex items-center gap-2 transition-colors
                                   ${tooFewLevels
                                     ? 'opacity-50 cursor-not-allowed text-gray-400 dark:text-gray-500'
@@ -1884,10 +1916,14 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
                                 <Badge variant={typeToBadgeVariant[col.type]} size="sm">
                                   {typeLabel[col.type]}
                                 </Badge>
-                                {col.name}
-                                {tooFewLevels && (
-                                  <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500">
-                                    레벨 1개
+                                <span className="truncate flex-1">{col.name}</span>
+                                {col.type !== 'scale' && levelCount > 0 && (
+                                  <span className={`ml-auto flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded ${
+                                    tooFewLevels
+                                      ? 'bg-gray-100 dark:bg-gray-800 text-gray-400'
+                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                                  }`}>
+                                    {tooFewLevels ? '레벨 1개' : `레벨 ${levelCount}`}
                                   </span>
                                 )}
                               </button>
@@ -1954,15 +1990,21 @@ export default function AnalyticsClient({ role, tenantId }: Props) {
                     </div>
                   )}
 
-                  <div className="mt-5 flex items-center gap-3">
+                  <div className="mt-5 flex items-center gap-3 flex-wrap">
                     <Btn
                       onClick={runAnalysis}
                       loading={running}
                       disabled={!validation.ok}
                       size="md"
+                      title={!validation.ok ? validation.messages.join(' / ') : '분석 실행'}
                     >
                       <PlayCircle className="w-4 h-4" /> 분석 실행
                     </Btn>
+                    {!validation.ok && (
+                      <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                        {validation.messages[0]}
+                      </span>
+                    )}
                     <Btn
                       variant="ghost"
                       size="sm"

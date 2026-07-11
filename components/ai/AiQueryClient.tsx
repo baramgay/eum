@@ -926,35 +926,54 @@ export default function AiQueryClient() {
       createNewConversation()
     }
 
-    // 서버 대화 목록 동기화 (크로스디바이스)
+    // 서버 대화 목록 우선 동기화 (크로스디바이스 — 서버가 source of truth)
     const knownServerIds = new Set(Object.values(serverIdMap))
     fetch('/api/ai/conversations')
       .then(r => r.ok ? r.json() : null)
       .then((data: { conversations: { id: string; title: string; updated_at: string }[] } | null) => {
         if (!data?.conversations?.length) return
-        const missing = data.conversations.filter(
-          c => !knownServerIds.has(c.id) && !localIds.has(c.id)
-        )
-        if (!missing.length) return
-        const stubs: Conversation[] = missing.map(c => ({
-          id: c.id,
-          title: c.title || '저장된 대화',
-          messages: [],
-          updatedAt: new Date(c.updated_at).getTime(),
-        }))
+        const serverConvs = data.conversations
+        // 서버 목록을 스텁으로 병합 + 최신순 정렬. 로컬 전용 대화는 유지.
         setConversations(prev => {
-          const merged = [...prev]
-          stubs.forEach(stub => {
-            if (!merged.find(c => c.id === stub.id)) merged.push(stub)
+          const byId = new Map(prev.map(c => [c.id, c]))
+          serverConvs.forEach(c => {
+            const existing = byId.get(c.id)
+            if (existing) {
+              byId.set(c.id, {
+                ...existing,
+                title: c.title || existing.title,
+                updatedAt: Math.max(existing.updatedAt, new Date(c.updated_at).getTime()),
+              })
+            } else if (!knownServerIds.has(c.id) && !localIds.has(c.id)) {
+              byId.set(c.id, {
+                id: c.id,
+                title: c.title || '저장된 대화',
+                messages: [],
+                updatedAt: new Date(c.updated_at).getTime(),
+              })
+            } else if (!byId.has(c.id)) {
+              byId.set(c.id, {
+                id: c.id,
+                title: c.title || '저장된 대화',
+                messages: [],
+                updatedAt: new Date(c.updated_at).getTime(),
+              })
+            }
           })
-          return merged.sort((a, b) => b.updatedAt - a.updatedAt)
+          return Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt)
         })
-        // 서버 ID를 자기 자신으로 매핑 (ask()에서 conversation_id로 그대로 사용)
         setServerConvIds(prev => {
           const next = { ...prev }
-          missing.forEach(c => { next[c.id] = c.id })
+          serverConvs.forEach(c => { next[c.id] = c.id })
           return next
         })
+        // 서버 최신 대화를 현재로 (로컬 빈 대화만 있을 때)
+        if (serverConvs[0]) {
+          setCurrentId(prev => {
+            if (!prev) return serverConvs[0].id
+            return prev
+          })
+        }
       })
       .catch(() => {})
 

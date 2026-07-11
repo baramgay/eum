@@ -23,9 +23,9 @@ export function computeLodLevel(k: number): LodLevel {
 
 /** k 값에 따른 노드 원 스트로크 두께 (LOD) */
 export function lodStrokeWidth(k: number, focused: boolean): number {
-  if (focused) return 4
-  if (k < 0.25) return 0
-  return 1.5
+  if (focused) return 3.5
+  if (k < 0.2) return 0.5
+  return 1.75
 }
 
 /** 노드 라벨 투명도를 LOD, 포커스, 타입, 사용자 설정에 따라 결정 */
@@ -37,12 +37,15 @@ export function nodeLabelOpacity(
   focusNeighbors: Set<string> | null | undefined
 ): number {
   if (focusId && (d.obj_id === focusId || focusNeighbors?.has(d.obj_id))) return 1
+  // 시군(허브)은 항상 라벨 — 그래프 가독성의 앵커
   if (d.obj_type === '시군') return 1
-  if (k < 0.35) return 0
+  if (k < 0.28) return 0
   if (focusId && focusNeighbors?.has(d.obj_id)) return 1
-  if (k >= 1.0) return 1
-  if (k >= 0.65 && showNodeLabels) return 0.85
-  if (showNodeLabels) return 0.55
+  if (k >= 0.95) return 1
+  if (k >= 0.55 && showNodeLabels) return 0.92
+  if (showNodeLabels) return 0.7
+  // 라벨 토글 OFF여도 중간 줌 이상에서는 약한 라벨 노출
+  if (k >= 0.85) return 0.45
   return 0
 }
 
@@ -55,17 +58,18 @@ export function linkLabelOpacity(
 ): number {
   const s = typeof d.source === 'string' ? d.source : typeof d.source === 'number' ? String(d.source) : d.source.obj_id
   const t = typeof d.target === 'string' ? d.target : typeof d.target === 'number' ? String(d.target) : d.target.obj_id
-  if (focusId && (s === focusId || t === focusId)) return 1
-  if (k < 0.8) return 0
-  if (k >= 1.6) return 0.85
-  return showRelLabels ? 0.7 : 0
+  if (focusId && (s === focusId || t === focusId)) return k >= 0.45 ? 0.95 : 0
+  if (k < 0.7) return 0
+  if (k >= 1.4) return showRelLabels ? 0.9 : 0.35
+  return showRelLabels ? 0.75 : 0
 }
 
 /** 엣지 기본 투명도를 LOD 에 따라 결정 */
 export function linkBaseOpacity(k: number): number {
-  if (k < 0.3) return 0.12
-  if (k < 0.6) return 0.35
-  return 0.7
+  if (k < 0.25) return 0.22
+  if (k < 0.5) return 0.42
+  if (k < 0.85) return 0.58
+  return 0.72
 }
 
 /** 각 노드가 연결된 시군(부모) ID를 찾는다. 없으면 null */

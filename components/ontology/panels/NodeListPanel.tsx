@@ -11,11 +11,13 @@ interface NodeListPanelProps {
   edges: OntologyEdge[]
   selectedId: string | null
   onSelect: (node: OntologyNode) => void
+  /** 플로팅 패널용 — Card 래퍼·sticky 제거 */
+  compact?: boolean
 }
 
 const PAGE_SIZE = 60
 
-export default function NodeListPanel({ nodes, edges, selectedId, onSelect }: NodeListPanelProps) {
+export default function NodeListPanel({ nodes, edges, selectedId, onSelect, compact = false }: NodeListPanelProps) {
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [limit, setLimit] = useState(PAGE_SIZE)
@@ -36,14 +38,21 @@ export default function NodeListPanel({ nodes, edges, selectedId, onSelect }: No
       .sort((a, b) => (degrees.get(b.obj_id) ?? 0) - (degrees.get(a.obj_id) ?? 0))
   }, [nodes, search, typeFilter, degrees])
 
-  return (
-    <Card className="h-fit lg:sticky lg:top-4 space-y-3" data-testid="node-list-panel">
+  const body = (
+    <div className="space-y-3" data-testid="node-list-panel">
+      {!compact && (
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
           <List className="w-4 h-4 text-gray-400" /> 노드 목록
         </h3>
         <Badge variant="gray" size="sm">{filtered.length}개</Badge>
       </div>
+      )}
+      {compact && (
+        <div className="flex items-center justify-end px-1">
+          <Badge variant="gray" size="sm">{filtered.length}개</Badge>
+        </div>
+      )}
 
       <div className="relative">
         <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -72,7 +81,7 @@ export default function NodeListPanel({ nodes, edges, selectedId, onSelect }: No
         ))}
       </div>
 
-      <ul className="max-h-[440px] overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800 -mx-1">
+      <ul className={`${compact ? 'max-h-none' : 'max-h-[440px]'} overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800 -mx-1 px-1`}>
         {filtered.slice(0, limit).map(n => (
           <li key={n.obj_id}>
             <button
@@ -103,6 +112,13 @@ export default function NodeListPanel({ nodes, edges, selectedId, onSelect }: No
           더 보기 ({filtered.length - limit}개 남음)
         </button>
       )}
+    </div>
+  )
+
+  if (compact) return body
+  return (
+    <Card className="h-fit lg:sticky lg:top-4" data-testid="node-list-panel-card">
+      {body}
     </Card>
   )
 }

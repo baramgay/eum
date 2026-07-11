@@ -38,15 +38,15 @@ describe('computeLodLevel', () => {
 })
 
 describe('lodStrokeWidth', () => {
-  it('focused node keeps 4 regardless of zoom', () => {
-    expect(lodStrokeWidth(0.1, true)).toBe(4)
-    expect(lodStrokeWidth(2, true)).toBe(4)
+  it('focused node keeps thick stroke regardless of zoom', () => {
+    expect(lodStrokeWidth(0.1, true)).toBe(3.5)
+    expect(lodStrokeWidth(2, true)).toBe(3.5)
   })
 
-  it('non-focused node loses stroke below 0.25', () => {
-    expect(lodStrokeWidth(0.2, false)).toBe(0)
-    expect(lodStrokeWidth(0.25, false)).toBe(1.5)
-    expect(lodStrokeWidth(1, false)).toBe(1.5)
+  it('non-focused node keeps thin stroke at all zoom levels', () => {
+    expect(lodStrokeWidth(0.15, false)).toBe(0.5)
+    expect(lodStrokeWidth(0.25, false)).toBe(1.75)
+    expect(lodStrokeWidth(1, false)).toBe(1.75)
   })
 })
 
@@ -66,11 +66,11 @@ describe('nodeLabelOpacity', () => {
     expect(nodeLabelOpacity(sggNode, 0.34, false, null, null)).toBe(1)
   })
 
-  it('hides non-시군 labels below k=0.35', () => {
-    expect(nodeLabelOpacity(baseNode, 0.34, false, null, null)).toBe(0)
+  it('hides non-시군 labels below k=0.28', () => {
+    expect(nodeLabelOpacity(baseNode, 0.27, false, null, null)).toBe(0)
   })
 
-  it('shows 시군 labels from k=0.35', () => {
+  it('shows 시군 labels from low zoom; non-시군 need zoom or toggle', () => {
     expect(nodeLabelOpacity(sggNode, 0.35, false, null, null)).toBe(1)
     expect(nodeLabelOpacity(baseNode, 0.35, false, null, null)).toBe(0)
   })
@@ -84,27 +84,32 @@ describe('nodeLabelOpacity', () => {
   })
 
   it('shows labels when user toggles them at medium zoom', () => {
-    expect(nodeLabelOpacity(baseNode, 0.7, true, null, null)).toBe(0.85)
+    expect(nodeLabelOpacity(baseNode, 0.7, true, null, null)).toBe(0.92)
+  })
+
+  it('shows faint labels at high zoom even when toggle is off', () => {
+    expect(nodeLabelOpacity(baseNode, 0.9, false, null, null)).toBe(0.45)
   })
 })
 
 describe('linkLabelOpacity', () => {
   const link = { source: 'a', target: 'b' }
 
-  it('focus overrides LOD', () => {
-    expect(linkLabelOpacity(link, 0.1, false, 'a')).toBe(1)
+  it('focus overrides LOD only above k=0.45', () => {
+    expect(linkLabelOpacity(link, 0.5, false, 'a')).toBe(0.95)
+    expect(linkLabelOpacity(link, 0.1, false, 'a')).toBe(0)
   })
 
-  it('hides all link labels below k=0.8', () => {
-    expect(linkLabelOpacity(link, 0.79, true, null)).toBe(0)
+  it('hides all link labels below k=0.7', () => {
+    expect(linkLabelOpacity(link, 0.69, true, null)).toBe(0)
   })
 
   it('shows link labels when toggled at normal zoom', () => {
-    expect(linkLabelOpacity(link, 1, true, null)).toBe(0.7)
+    expect(linkLabelOpacity(link, 1, true, null)).toBe(0.75)
   })
 
-  it('shows link labels at high zoom', () => {
-    expect(linkLabelOpacity(link, 1.6, false, null)).toBe(0.85)
+  it('shows faint link labels at high zoom even when toggle is off', () => {
+    expect(linkLabelOpacity(link, 1.6, false, null)).toBe(0.35)
   })
 })
 

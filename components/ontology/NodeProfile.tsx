@@ -1,10 +1,12 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { MessageSquare, Database, ExternalLink, Sparkles, ArrowUp, ArrowDown, Clock, Columns } from 'lucide-react'
+import { MessageSquare, Database, ExternalLink, Sparkles, ArrowUp, ArrowDown, Clock, Columns, MapPin } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { Card, Badge, Btn } from '@/components/ui'
 import type { OntologyNode, OntologyEdge } from '@/lib/ontology-utils'
 import { parseProps, getNeighborEdges, getNodeTypeMeta } from '@/lib/ontology-utils'
+import { extractGeoCoord } from '@/lib/ontology/layout-helpers'
 import { propsToJsonb } from '@/lib/ontology/props-jsonb'
 import { getTypeIcon } from './type-icons'
 import type { ObjectTypeConfig } from '@/lib/ontology/types'
@@ -62,10 +64,12 @@ export default function NodeProfile({
   onDatasetClick,
   objectTypes,
 }: NodeProfileProps) {
+  const router = useRouter()
   const [dsSort, setDsSort] = useState<DatasetSort>('name')
   const [dsFilter, setDsFilter] = useState<DatasetFilter>('all')
 
   const props = parseProps(node.props)
+  const geo = extractGeoCoord(node.props ?? '')
   const meta = getNodeTypeMeta(node.obj_type)
   const typeConfig = objectTypes?.[node.obj_type]
   const TypeIcon = getTypeIcon(typeConfig?.icon)
@@ -303,17 +307,38 @@ export default function NodeProfile({
       </div>
 
       {/* Actions */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {onAiQuery && (
-          <Btn onClick={() => onAiQuery(node)} className="flex-1" size="sm">
+          <Btn onClick={() => onAiQuery(node)} className="flex-1 min-w-[5.5rem]" size="sm">
             <MessageSquare className="w-3.5 h-3.5" />
             AI 질의
           </Btn>
         )}
         {onExploreNode && (
-          <Btn onClick={() => onExploreNode(node)} variant="secondary" className="flex-1" size="sm">
+          <Btn onClick={() => onExploreNode(node)} variant="secondary" className="flex-1 min-w-[5.5rem]" size="sm">
             <Sparkles className="w-3.5 h-3.5" />
             중심으로 탐색
+          </Btn>
+        )}
+        {(geo || node.obj_type === '시군') && (
+          <Btn
+            onClick={() => {
+              const q = new URLSearchParams()
+              if (geo) {
+                q.set('lat', String(geo.lat))
+                q.set('lng', String(geo.lng))
+              }
+              q.set('q', node.label)
+              if (node.obj_type === '시군') q.set('sgg', node.label)
+              router.push(`/map?${q.toString()}`)
+            }}
+            variant="secondary"
+            className="flex-1 min-w-[5.5rem]"
+            size="sm"
+            title="지도 탭에서 위치 확인"
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            지도
           </Btn>
         )}
       </div>

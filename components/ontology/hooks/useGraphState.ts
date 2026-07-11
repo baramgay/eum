@@ -26,9 +26,10 @@ export interface SimLink extends SimulationLinkDatum<SimNode> {
 }
 
 export function baseNodeRadius(d: SimNode): number {
-  const base = d.obj_type === '시군' ? 16 : 7
+  // 시군 허브는 크게, 리프 노드는 콤팩트하게 — 계층 가독성
+  const base = d.obj_type === '시군' ? 18 : 8
   const deg = d.degree ?? 0
-  return base + Math.min(deg * 0.5, 6)
+  return base + Math.min(deg * 0.55, 7)
 }
 
 export function edgeLookupKey(d: SimLink): string {
@@ -82,7 +83,7 @@ export function useGraphState(options: UseGraphStateOptions) {
   const [paused, setPaused] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [exporting, setExporting] = useState(false)
-  const [showNodeLabels, setShowNodeLabels] = useState(false)
+  const [showNodeLabels, setShowNodeLabels] = useState(true)
   const [showRelLabels, setShowRelLabels] = useState(false)
   const [zoomScale, setZoomScale] = useState(1)
   const [layout, setLayout] = useState<GraphLayoutType>(layoutProp)

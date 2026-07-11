@@ -28,19 +28,24 @@ export default function SessionExpiredBanner() {
   return (
     <div
       role="alert"
-      className="fixed inset-x-0 top-0 z-[1300] border-b border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900"
+      className="fixed inset-x-0 top-0 z-[1300] border-b border-amber-300 bg-amber-50 shadow-md dark:border-amber-700 dark:bg-amber-950/95"
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <AlertCircle className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-          <p className="truncate text-sm text-gray-700 dark:text-gray-300">
-            세션이 만료되었습니다. 다시 로그인해 주세요.
-          </p>
+          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-amber-900 dark:text-amber-100">
+              세션이 만료되었거나 갱신에 실패했습니다
+            </p>
+            <p className="truncate text-xs text-amber-800/80 dark:text-amber-200/80">
+              저장하지 않은 작업이 있을 수 있습니다. 다시 로그인해 주세요.
+            </p>
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link
             href="/login"
-            className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+            className="rounded-lg bg-amber-700 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-amber-800 dark:bg-amber-600 dark:hover:bg-amber-500"
           >
             로그인
           </Link>
@@ -48,7 +53,7 @@ export default function SessionExpiredBanner() {
             type="button"
             onClick={() => setVisible(false)}
             aria-label="배너 닫기"
-            className="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-200 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+            className="rounded-lg p-1.5 text-amber-800 transition-colors hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

@@ -63,7 +63,8 @@ export default function OntologyClient() {
 
   const { saveSearch } = useRecentSearches()
 
-  const [activeTab, setActiveTab] = useState<Tab>('개요')
+  // 기본 진입: 그래프 탭 — 시각화가 핵심 경험
+  const [activeTab, setActiveTab] = useState<Tab>('그래프')
   const [layout, setLayout] = useState<GraphLayoutType>('force')
   const [analyticsResult, setAnalyticsResult] = useState<AnalyticsResult | null>(null)
   const [copiedId, setCopiedId] = useState(false)
@@ -73,6 +74,7 @@ export default function OntologyClient() {
   const [demoGraph, setDemoGraph] = useState<OntologyGraphData | null>(null)
   const [demoLoading, setDemoLoading] = useState(false)
   const [showScenarioSelector, setShowScenarioSelector] = useState(false)
+  const [autoDemoTried, setAutoDemoTried] = useState(false)
 
   // Supabase 그래프가 없으면 데모 그래프 사용
   const activeGraph = graph ?? demoGraph
@@ -112,6 +114,21 @@ export default function OntologyClient() {
       setDemoLoading(false)
     }
   }, [])
+
+  // 실데이터가 비어 있으면 가장 밀집한 샘플(산업 클러스터)을 자동 로드 — 첫 인상 그래프 보장
+  useEffect(() => {
+    if (autoDemoTried || loading || building) return
+    if (graph?.nodes?.length) {
+      setAutoDemoTried(true)
+      return
+    }
+    if (demoGraph?.nodes?.length) {
+      setAutoDemoTried(true)
+      return
+    }
+    setAutoDemoTried(true)
+    void handleScenarioSelect('industry-cluster')
+  }, [autoDemoTried, loading, building, graph, demoGraph, handleScenarioSelect])
 
   const handleNodeUpdated = useCallback((updated: OntologyNode) => {
     const patcher = (prev: OntologyGraphData | null) =>
