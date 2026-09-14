@@ -20,7 +20,7 @@ function loadSampleFacilities(): Partial<Facility>[] {
 export default async function MapPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  if (!user && process.env.NEXT_PUBLIC_AUTH_DISABLED !== 'true') redirect('/login')
 
   const dbFacilities = (await supabase
     .from('gold_public_facility')
@@ -37,7 +37,7 @@ export default async function MapPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      <Header userEmail={user.email} role={user.app_metadata?.role} />
+      <Header userEmail={user?.email} role={user?.app_metadata?.role} />
       <main className="max-w-7xl mx-auto px-4 py-3">
         <ErrorBoundary>
           <Suspense fallback={

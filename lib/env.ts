@@ -11,6 +11,11 @@ const sharedSchema = z.object({
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
   NEXT_PUBLIC_APP_URL: z.string().url().default('http://localhost:3001'),
   NEXT_PUBLIC_KAKAO_MAP_KEY: optStr,
+  // 공개 체험 모드: 'true'면 로그인 없이 열람 허용 (기본 false)
+  NEXT_PUBLIC_AUTH_DISABLED: z.preprocess(
+    (v) => v === 'true' || v === true,
+    z.boolean(),
+  ),
 })
 
 const serverSchema = z.object({

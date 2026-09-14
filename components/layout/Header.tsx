@@ -241,6 +241,12 @@ export default function Header({ userEmail, role }: HeaderProps) {
               </span>
             )}
             <ThemeToggle />
+            {/* 공개 체험 모드 표시 (비로그인 상태) */}
+            {!userEmail && process.env.NEXT_PUBLIC_AUTH_DISABLED === 'true' && (
+              <span className="hidden sm:inline-flex items-center text-xs font-medium text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2.5 py-1 rounded-full">
+                공개 체험 중
+              </span>
+            )}
             {/* 사용자 드롭다운 */}
             {userEmail && (
               <div className="relative hidden md:block">
