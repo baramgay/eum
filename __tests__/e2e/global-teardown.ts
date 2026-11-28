@@ -1,5 +1,5 @@
-import { cleanupTestUsers } from './helpers/auth'
+import { cleanupFixtures } from './helpers/auth'
 
 export default function globalTeardown() {
-  cleanupTestUsers()
+  cleanupFixtures()
 }

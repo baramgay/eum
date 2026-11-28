@@ -129,6 +129,8 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TEST_CENTER_PASSWORD: ${{ secrets.TEST_CENTER_PASSWORD }}
+          TEST_AGENCY_PASSWORD: ${{ secrets.TEST_AGENCY_PASSWORD }}
         run: npx playwright test --project=chromium --reporter=list
 
       - name: Upload Playwright report

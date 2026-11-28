@@ -26,7 +26,7 @@
 - **모든 셸 호출은 작업 디렉터리가 `C:\Users\lhkau`로 초기화되므로 반드시 `cd "C:/업무/eum_platform" && ...` 접두 필수.**
 - `package.json`에 `"d3": "^7.9.0"` 전체 패키지가 이미 있음 — quadtree는 `import { quadtree } from 'd3'`로 사용, **새 의존성 설치 불필요**.
 - 브라우저 자동화(mcp__wmux__browser_*)는 이 환경에서 실제 페이지가 아닌 앱 셸을 대상으로 동작하는 확인된 제약이 있어 시각 검증 불가. 배포 후 사용자가 직접 확인한다(마지막 Task 참조).
-- 배포 검증 로그인 계정: `center@test.eum` / `Eum1234!!`
+- 배포 검증 로그인 계정: `center@test.eum` (비밀번호는 로컬 `test_accounts.txt`)
 
 ## Architecture
 
@@ -1249,7 +1249,7 @@ curl -s -o /dev/null -w "%{http_code}" https://eum-sepia.vercel.app
 
 ## Task E3: 배포 URL 검증 (완료 판정 기준)
 
-이 환경의 브라우저 자동화는 실제 페이지 콘텐츠 검증이 불가능하므로, 아래 체크리스트를 사용자에게 전달하고 확인을 요청한다(계정: `center@test.eum` / `Eum1234!!`).
+이 환경의 브라우저 자동화는 실제 페이지 콘텐츠 검증이 불가능하므로, 아래 체크리스트를 사용자에게 전달하고 확인을 요청한다(계정: `center@test.eum`, 비밀번호는 로컬 `test_accounts.txt`).
 
 지시서 검증 기준:
 
