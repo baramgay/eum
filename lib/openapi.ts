@@ -3,6 +3,7 @@ export const runtime = 'nodejs'
 import { createHash, randomUUID } from 'crypto'
 import { createClient as createRaw, type SupabaseClient } from '@supabase/supabase-js'
 import { SlidingWindowRateLimiter } from './rate-limit'
+import { safeFetch } from './net-guard'
 
 export type ApiKeyScope = { type: 'all' } | { type: 'datasets'; ids: string[] }
 
@@ -147,7 +148,7 @@ export async function sendWebhook(
     for (let attempt = 1; attempt <= 3; attempt++) {
       let status = 0
       try {
-        const res = await fetch(h.url, {
+        const res = await safeFetch(h.url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

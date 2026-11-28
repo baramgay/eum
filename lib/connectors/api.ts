@@ -1,5 +1,6 @@
 import type { ConnectorResult, ApiConfig } from './types'
 import { apiSchema } from './types'
+import { safeFetch } from '../net-guard'
 
 export async function checkApi(config: unknown): Promise<ConnectorResult> {
   const parsed = apiSchema.safeParse(config)
@@ -15,15 +16,14 @@ export async function checkApi(config: unknown): Promise<ConnectorResult> {
     headers[cfg.authKey] = cfg.authValue
   }
 
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 10000)
   try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 10000)
-    const res = await fetch(cfg.url, {
+    const res = await safeFetch(cfg.url, {
       method: cfg.method,
       headers,
       signal: controller.signal,
     })
-    clearTimeout(timeout)
     return {
       ok: res.status > 0,
       message: `status ${res.status}`,
@@ -33,5 +33,7 @@ export async function checkApi(config: unknown): Promise<ConnectorResult> {
       return { ok: false, message: 'API 요청 시간 초과' }
     }
     return { ok: false, message: e instanceof Error ? e.message : 'API 연결 실패' }
+  } finally {
+    clearTimeout(timeout)
   }
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useRef } from 'react'
 import { RefreshCw, AlertTriangle } from 'lucide-react'
+import toast from 'react-hot-toast'
 import { useRealtime } from '@/components/realtime/RealtimeProvider'
 import { subscribeTable } from '@/lib/supabase/realtime'
 import PageHeader from '@/components/ui/PageHeader'
@@ -217,23 +218,27 @@ export default function DashboardClient() {
   const loadDashboard = useCallback(() => {
     setLoading(true)
     setError(null)
-    Promise.all([
+    // 위젯별로 따로 받는다: 차트·정주지수 하나가 실패해도 핵심 지표는 보여준다
+    Promise.allSettled([
       fetch('/api/overview').then(parseApiResponse<Indicators>),
       fetch('/api/charts').then(parseApiResponse<ChartData>),
       fetch('/api/settlement').then(parseApiResponse<SettlementRow[]>),
     ]).then(([ov, ch, si]) => {
-      setData(ov)
-      setCharts(ch)
-      setSettlement(si)
-      setLoading(false)
-    }).catch(err => {
-      console.error('[Dashboard] 데이터 로드 오류:', err)
-      const message = err?.message ?? '데이터를 불러올 수 없습니다.'
-      if (typeof window !== 'undefined' && message.includes('세션이 만료')) {
+      if (ch.status === 'fulfilled') setCharts(ch.value)
+      if (si.status === 'fulfilled') setSettlement(si.value)
+      const failed = [ov, ch, si].filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      failed.forEach(r => console.error('[Dashboard] 데이터 로드 오류:', r.reason))
+      const message: string = failed[0]?.reason?.message ?? '데이터를 불러올 수 없습니다.'
+      if (failed.length > 0 && typeof window !== 'undefined' && message.includes('세션이 만료')) {
         window.location.href = '/login'
         return
       }
-      setError(message)
+      if (ov.status === 'fulfilled') {
+        setData(ov.value)
+        if (failed.length > 0) toast.error('일부 위젯을 불러오지 못했습니다')
+      } else {
+        setError(message)
+      }
       setLoading(false)
     })
   }, [])
