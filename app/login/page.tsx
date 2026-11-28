@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Eye, EyeOff } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -17,13 +17,6 @@ export default function LoginPage() {
   const [showPw,   setShowPw]   = useState(false)
   const [loading,  setLoading]  = useState(false)
   const [errors,   setErrors]   = useState<FormErrors>({})
-
-  // 공개 체험 모드에서는 로그인 화면을 건너뛴다 (proxy도 /login → / 로 보냄)
-  useEffect(() => {
-    if (process.env.NEXT_PUBLIC_AUTH_DISABLED === 'true') {
-      window.location.href = '/'
-    }
-  }, [])
 
   function validate(): boolean {
     const next: FormErrors = {}
