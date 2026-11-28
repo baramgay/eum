@@ -1,4 +1,4 @@
-import { SlidingWindowRateLimiter } from '@/lib/rate-limit'
+import { SlidingWindowRateLimiter, getClientIp } from '@/lib/rate-limit'
 
 describe('SlidingWindowRateLimiter', () => {
   let limiter: SlidingWindowRateLimiter
@@ -50,5 +50,14 @@ describe('SlidingWindowRateLimiter', () => {
 
     expect(limiter.isAllowed('key-x').allowed).toBe(true)
     expect(limiter.isAllowed('key-y').allowed).toBe(true)
+  })
+})
+
+describe('getClientIp', () => {
+  it('x-forwarded-for 첫 값을 쓴다', () => {
+    expect(getClientIp(new Request('http://x', { headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1' } }))).toBe('1.2.3.4')
+  })
+  it('헤더가 없으면 unknown', () => {
+    expect(getClientIp(new Request('http://x'))).toBe('unknown')
   })
 })

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { generateSql, validateSqlAst, validateSql, ensureLimit, buildWhitelist } from '@/lib/ai/nl-to-sql'
-import { SlidingWindowRateLimiter } from '@/lib/rate-limit'
+import { SlidingWindowRateLimiter, aiIpLimiter, getClientIp } from '@/lib/rate-limit'
 
 const limiter = new SlidingWindowRateLimiter(60_000, 20)
 
@@ -64,6 +64,9 @@ async function validateUserSql(sql: string, whitelist: { tables: string[]; colum
 }
 
 export async function POST(req: NextRequest) {
+  if (!aiIpLimiter.isAllowed(getClientIp(req)).allowed) {
+    return NextResponse.json({ error: '너무 많은 요청입니다. 잠시 후 다시 시도해 주세요.' }, { status: 429 })
+  }
   // 인증 확인
   const authClient = await createClient()
   const { data: { user }, error: userError } = await authClient.auth.getUser()

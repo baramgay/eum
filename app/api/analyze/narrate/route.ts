@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { jsonError, jsonOk } from '@/lib/api'
 import { chatCompletion } from '@/lib/ai/provider'
+import { aiIpLimiter, getClientIp } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 
@@ -25,6 +26,7 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 export async function POST(req: Request) {
+  if (!aiIpLimiter.isAllowed(getClientIp(req)).allowed) return jsonError('너무 많은 요청입니다. 잠시 후 다시 시도해 주세요.', 429)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return jsonError('인증이 필요합니다', 401)

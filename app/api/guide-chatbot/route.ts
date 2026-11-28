@@ -5,7 +5,7 @@ import { buildSystemPrompt } from '@/lib/ai/prompts'
 import { chatCompletionGateway } from '@/lib/ai/gateway'
 import { sanitizeForLlm, sanitizeOutput } from '@/lib/ai/safety'
 import { checkAndIncrementQuota } from '@/lib/ai/quotas'
-import { SlidingWindowRateLimiter } from '@/lib/rate-limit'
+import { SlidingWindowRateLimiter, aiIpLimiter, getClientIp } from '@/lib/rate-limit'
 
 const limiter = new SlidingWindowRateLimiter(60_000, 5)
 
@@ -16,6 +16,9 @@ const GUIDE_SYSTEM_PREFIX =
   '답변은 한국어로 간결하게, 핵심 사항을 번호 목록으로 정리해 주세요.\n'
 
 export async function POST(req: Request) {
+  if (!aiIpLimiter.isAllowed(getClientIp(req)).allowed) {
+    return NextResponse.json({ error: '너무 많은 요청입니다. 잠시 후 다시 시도해 주세요.' }, { status: 429 })
+  }
   const authClient = await createClient()
   const { data: { user } } = await authClient.auth.getUser()
   if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })

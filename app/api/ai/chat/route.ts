@@ -16,7 +16,7 @@ import { checkAndIncrementQuota } from '@/lib/ai/quotas'
 import { sanitizeForLlm, sanitizeOutput } from '@/lib/ai/safety'
 import { buildDynamicTools } from '@/lib/ai/tools'
 import type { AccessScope } from '@/lib/ai/nl-to-sql'
-import { SlidingWindowRateLimiter } from '@/lib/rate-limit'
+import { SlidingWindowRateLimiter, aiIpLimiter, getClientIp } from '@/lib/rate-limit'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const limiter = new SlidingWindowRateLimiter(60_000, 10)
@@ -127,6 +127,9 @@ async function saveMessages(
 }
 
 export async function POST(req: NextRequest) {
+  if (!aiIpLimiter.isAllowed(getClientIp(req)).allowed) {
+    return NextResponse.json({ error: '너무 많은 요청입니다. 잠시 후 다시 시도해 주세요.' }, { status: 429 })
+  }
   const authClient = await createClient()
   const { data: { user }, error: userError } = await authClient.auth.getUser()
   if (userError || !user) {
