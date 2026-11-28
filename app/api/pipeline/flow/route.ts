@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { isPrivilegedRole } from '@/lib/api/auth'
+import { getReader } from '@/lib/api/reader'
 
 type StepStatus = 'success' | 'running' | 'failed' | 'idle'
 
@@ -70,15 +70,12 @@ function aggregateStatus(items: { status?: string | null }[]): StepStatus {
 }
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user }, error: userError } = await supabase.auth.getUser()
-  if (userError || !user) {
-    return NextResponse.json({ error: '인증되지 않았습니다' }, { status: 401 })
-  }
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증되지 않았습니다' }, { status: 401 })
+  const { db: supabase } = reader
 
-  const role = user.app_metadata?.role as string | undefined
-  const userTenant = user.app_metadata?.tenant_id as string | undefined
-  const isCenter = isPrivilegedRole(role)
+  const userTenant = reader.tenantId
+  const isCenter = reader.seeAll
 
   // ── 병렬 조회 ──
   const [
@@ -256,7 +253,7 @@ export async function GET() {
       status: stepStatusFromRun(l.status),
       message: l.status === 'done'
         ? `${(l.rows_fetched ?? 0).toLocaleString()}행 수집 완료`
-        : (l.error_msg ?? `상태: ${l.status}`),
+        : ((reader.guest ? null : l.error_msg) ?? `상태: ${l.status}`),
       tenant_id: l.tenant_id ?? undefined,
     })),
     ...procRuns.map(r => ({

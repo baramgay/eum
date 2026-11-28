@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET(
@@ -7,19 +8,18 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase } = reader
 
-  const role       = user.app_metadata?.role as string
-  const userTenant = user.app_metadata?.tenant_id as string
+  const userTenant = reader.tenantId
 
   const { data: pipeline, error } = await supabase
     .from('processing_pipelines').select('*').eq('id', id).maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!pipeline) return NextResponse.json({ error: '파이프라인을 찾을 수 없습니다' }, { status: 404 })
 
-  if (!isPrivilegedRole(role) && pipeline.tenant_id !== userTenant) {
+  if (!reader.seeAll && pipeline.tenant_id !== userTenant) {
     return NextResponse.json({ error: '접근 권한이 없습니다' }, { status: 403 })
   }
 
@@ -30,7 +30,8 @@ export async function GET(
     .order('started_at', { ascending: false })
     .limit(5)
 
-  return NextResponse.json({ pipeline, runs: runs ?? [] })
+  // 게스트에는 가공 오류 원문(행 값이 섞일 수 있음)을 숨긴다
+  return NextResponse.json({ pipeline, runs: reader.guest ? (runs ?? []).map(r => ({ ...r, error_log: null })) : runs ?? [] })
 }
 
 export async function PATCH(

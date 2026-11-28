@@ -1,15 +1,16 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 
 const MAX_LIMIT = 100
 
 export async function GET(req: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase } = reader
 
-  const role       = user.app_metadata?.role as string
-  const userTenant = user.app_metadata?.tenant_id as string
+  const role       = reader.role
+  const userTenant = reader.tenantId
 
   const { searchParams } = new URL(req.url)
   const sourceId = searchParams.get('source_id') ?? undefined
@@ -36,5 +37,7 @@ export async function GET(req: Request) {
   const { data, error, count } = await query
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  return NextResponse.json({ rows: data ?? [], count: count ?? 0, limit, offset })
+  // 게스트에는 원문 오류(외부 응답 본문 일부)를 숨긴다
+  const rows = reader.guest ? (data ?? []).map(r => ({ ...r, error_msg: null })) : data ?? []
+  return NextResponse.json({ rows, count: count ?? 0, limit, offset })
 }

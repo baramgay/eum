@@ -1,34 +1,33 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { createSubmission, newTableName, summarizeQuality, inferSchema } from '@/lib/submission'
 import { runQualityGeneric } from '@/lib/quality'
 import { parseCsv } from '@/lib/collector'
 import { randomHex } from '@/lib/utils'
 import { logAction } from '@/lib/audit'
 import { sendEmail, emailSubmissionReceived, CENTER_EMAIL } from '@/lib/email'
-import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const tenantId = searchParams.get('tenant_id')
   const all      = searchParams.get('all') === 'true'
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase } = reader
 
-  const role       = user.app_metadata?.role as string
-  const userTenant = user.app_metadata?.tenant_id as string
+  const userTenant = reader.tenantId
 
   if (all) {
-    if (!isPrivilegedRole(role)) return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
+    if (!reader.seeAll) return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
     const { data } = await supabase.from('submissions')
       .select('*, consultant_comments(count)').order('submitted_at', { ascending: false })
     return NextResponse.json(data ?? [])
   }
 
   if (!tenantId) return NextResponse.json({ error: 'tenant_id 파라미터가 필요합니다' }, { status: 400 })
-  if (!isPrivilegedRole(role) && userTenant !== tenantId) {
+  if (!reader.seeAll && userTenant !== tenantId) {
     return NextResponse.json({ error: '자신의 기관 데이터만 조회할 수 있습니다' }, { status: 403 })
   }
 

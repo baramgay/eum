@@ -1,22 +1,21 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { validateRules } from '@/lib/processor'
-import { isPrivilegedRole } from '@/lib/api/auth'
 
 const VALID_SOURCE_KINDS = ['upload', 'catalog', 'gold']
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase } = reader
 
-  const role       = user.app_metadata?.role as string
-  const userTenant = user.app_metadata?.tenant_id as string
+  const userTenant = reader.tenantId
 
   let query = supabase.from('processing_pipelines').select('*').order('created_at', { ascending: false })
 
-  if (!isPrivilegedRole(role)) {
+  if (!reader.seeAll) {
     const tenantId = searchParams.get('tenant_id') ?? userTenant
     if (!tenantId) return NextResponse.json({ error: 'tenant_id가 필요합니다' }, { status: 400 })
     query = query.eq('tenant_id', tenantId)
