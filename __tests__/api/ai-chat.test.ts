@@ -55,6 +55,8 @@ jest.mock('@/lib/rate-limit', () => ({
   SlidingWindowRateLimiter: jest.fn().mockImplementation(() => ({
     isAllowed: jest.fn().mockReturnValue({ allowed: true, resetAt: Date.now() + 60_000 }),
   })),
+  aiIpLimiter: { isAllowed: jest.fn().mockReturnValue({ allowed: true, resetAt: Date.now() + 60_000 }) },
+  getClientIp: jest.fn().mockReturnValue('1.1.1.1'),
 }))
 
 function mockAuthUser(id = 'user-1') {

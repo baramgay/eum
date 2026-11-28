@@ -8,6 +8,7 @@ import { unstable_cache } from 'next/cache'
 import { chatCompletionGateway } from '@/lib/ai/gateway'
 import { checkAndIncrementQuota } from '@/lib/ai/quotas'
 import { redactSensitive } from '@/lib/ai/safety'
+import { aiIpLimiter, getClientIp } from '@/lib/rate-limit'
 
 async function addExplanation(result: QueryResult, userId: string, supabase: Awaited<ReturnType<typeof createClient>>): Promise<QueryResult & { explanation?: string }> {
   const sb = await createServiceClient()
@@ -47,6 +48,9 @@ const getCachedTenants = unstable_cache(
 )
 
 export async function GET(req: Request) {
+  if (!aiIpLimiter.isAllowed(getClientIp(req)).allowed) {
+    return NextResponse.json({ error: '너무 많은 요청입니다. 잠시 후 다시 시도해 주세요.' }, { status: 429 })
+  }
   const { searchParams } = new URL(req.url)
   const q = searchParams.get('q') ?? ''
   const explain = searchParams.get('explain') === '1'
@@ -67,6 +71,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (!aiIpLimiter.isAllowed(getClientIp(req)).allowed) {
+    return NextResponse.json({ error: '너무 많은 요청입니다. 잠시 후 다시 시도해 주세요.' }, { status: 429 })
+  }
   const supabase = await createClient()
   const { data: { user }, error: userError } = await supabase.auth.getUser()
   if (userError || !user) {
