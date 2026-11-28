@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { randomHex } from '@/lib/utils'
+import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
@@ -21,13 +22,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'title이 필요합니다' }, { status: 400 })
   }
 
+  // 포털 등록은 가공 파이프라인을 쓸 수 있는 역할(center·admin·agency)만 허용
+  const role = user.app_metadata?.role as string | undefined
+  if (!isPrivilegedRole(role) && role !== 'agency') {
+    return NextResponse.json({ error: '포털 등록 권한이 없습니다' }, { status: 403 })
+  }
+
   const tenantId = user.app_metadata?.tenant_id as string
   const datasetId = body.dataset_id ?? ('cat_' + randomHex(4))
   const service = await createServiceClient()
 
+  // 서비스 롤 upsert이므로 기존 행 소유권을 직접 확인한다 (다른 기관 데이터셋 덮어쓰기 차단)
+  const { data: existing } = body.dataset_id
+    ? await service.from('catalog').select('tenant_id').eq('dataset_id', datasetId).maybeSingle()
+    : { data: null }
+  if (existing && !isPrivilegedRole(role) && existing.tenant_id !== tenantId) {
+    return NextResponse.json({ error: '다른 기관의 데이터셋은 덮어쓸 수 없습니다' }, { status: 403 })
+  }
+
   const { error } = await service.from('catalog').upsert({
     dataset_id:   datasetId,
-    tenant_id:    tenantId,
+    tenant_id:    existing?.tenant_id ?? tenantId,
     title:        body.title,
     description:  body.description ?? null,
     table_name:   body.table_name ?? null,
