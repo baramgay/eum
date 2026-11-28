@@ -1,7 +1,9 @@
 import { env } from '@/lib/env'
 import { generateTraceId, logLlmCall, logLlmEvent } from './tracing'
 
-export type LlmProviderName = 'qwen' | 'local'
+export type LlmProviderName = 'deepseek' | 'qwen' | 'local'
+
+const PROVIDERS: LlmProviderName[] = ['deepseek', 'qwen', 'local']
 
 export interface ToolCall {
   id: string
@@ -53,6 +55,14 @@ function getProviderConfig(
   overrides: { baseUrl?: string; apiKey?: string; model?: string } = {},
 ): ProviderConfig | null {
   switch (name) {
+    case 'deepseek':
+      return {
+        name,
+        apiKey: overrides.apiKey ?? env.DEEPSEEK_API_KEY,
+        baseUrl: overrides.baseUrl ?? env.DEEPSEEK_BASE_URL ?? 'https://api.deepseek.com',
+        model: overrides.model ?? env.DEEPSEEK_MODEL,
+        isConfigured: !!(overrides.apiKey ?? env.DEEPSEEK_API_KEY),
+      }
     case 'qwen':
       return {
         name,
@@ -105,6 +115,9 @@ async function callOpenAiCompatible(
     temperature: options.temperature ?? 0.3,
   }
 
+  // DeepSeek은 사고 모드가 기본 — 켜 두면 비용·지연이 늘고 도구 호출 때 reasoning_content를 되돌려 보내야 한다
+  if (config.name === 'deepseek') body.thinking = { type: 'disabled' }
+
   if (options.tools && options.tools.length > 0) {
     body.tools = options.tools
     if (options.tool_choice) body.tool_choice = options.tool_choice
@@ -138,16 +151,19 @@ async function callOpenAiCompatible(
 }
 
 function buildProviderOrder(preferred: LlmProviderName): LlmProviderName[] {
-  const fixed: LlmProviderName[] = ['qwen', 'local']
-  const rest = fixed.filter((p) => p !== preferred)
-  return [preferred, ...rest]
+  return [preferred, ...PROVIDERS.filter((p) => p !== preferred)]
+}
+
+/** 호출 가능한 LLM 공급자가 하나라도 설정돼 있는지 */
+export function isLlmConfigured(): boolean {
+  return PROVIDERS.some((p) => getProviderConfig(p)?.isConfigured)
 }
 
 export async function chatCompletionGateway(
   options: GatewayCompletionOptions,
 ): Promise<GatewayCompletionResult> {
   const traceId = options.traceId ?? generateTraceId()
-  const primary = options.preferred ?? env.PRIMARY_LLM_PROVIDER ?? 'qwen'
+  const primary = options.preferred ?? env.PRIMARY_LLM_PROVIDER ?? 'deepseek'
   const order = buildProviderOrder(primary)
 
   let lastError: Error | undefined

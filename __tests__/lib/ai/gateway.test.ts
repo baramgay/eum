@@ -115,6 +115,29 @@ describe('lib/ai/gateway', () => {
     expect(body.messages[0].content).toContain(JSON.stringify(schema))
   })
 
+  it('기본 공급자는 DeepSeek이고 사고 모드를 끈다', async () => {
+    process.env.DEEPSEEK_API_KEY = 'ds-key'
+    delete process.env.PRIMARY_LLM_PROVIDER
+    delete process.env.DEEPSEEK_MODEL
+
+    const { chatCompletionGateway, isLlmConfigured } = require('@/lib/ai/gateway')
+    ;(global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: 'ok' } }] }),
+    })
+
+    await chatCompletionGateway({ messages: [{ role: 'user', content: 'hi' }] })
+
+    const [url, init] = (global.fetch as jest.Mock).mock.calls[0]
+    expect(url).toBe('https://api.deepseek.com/chat/completions')
+    expect(init.headers.Authorization).toBe('Bearer ds-key')
+    const body = JSON.parse(init.body)
+    expect(body.model).toBe('deepseek-flash')
+    expect(body.thinking).toEqual({ type: 'disabled' })
+    expect(isLlmConfigured()).toBe(true)
+    delete process.env.DEEPSEEK_API_KEY
+  })
+
   it('설정된 공급자가 없으면 에러를 던진다', async () => {
     delete process.env.QWEN_API_KEY
     delete process.env.QWEN_BASE_URL

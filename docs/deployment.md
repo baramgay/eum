@@ -34,7 +34,8 @@ Vercel 프로젝트 설정에서도 다음 환경 변수를 등록합니다.
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `CRON_SECRET`
 - `COLLECTION_SECRET`
-- `QWEN_API_KEY` / `QWEN_BASE_URL` / `QWEN_MODEL` (선택)
+- `DEEPSEEK_API_KEY` (AI 기능, 기본 모델 `deepseek-flash` — `DEEPSEEK_MODEL`로 변경)
+- `QWEN_API_KEY` / `QWEN_BASE_URL` / `QWEN_MODEL` (선택, 예비 LLM)
 - `RESEND_API_KEY` / `RESEND_FROM_EMAIL` / `CENTER_NOTIFICATION_EMAIL` (선택)
 
 ## Supabase 마이그레이션
