@@ -19,6 +19,7 @@ function fakeDb(tables: Record<string, unknown>) {
 
 import { GET as collectGet } from '@/app/api/collect/route'
 import { GET as logsGet } from '@/app/api/collect/logs/route'
+import { GET as submissionGet } from '@/app/api/submission/route'
 
 describe('게스트 가림', () => {
   it('수집 소스: URL 질의문자열·키 이름·파라미터·커넥터 설정 제거', async () => {
@@ -35,5 +36,12 @@ describe('게스트 가림', () => {
     mockReader.db = fakeDb({ collection_logs: [{ log_id: 'l1', status: 'error', error_msg: 'HTTP 500: key=SECRET' }] })
     const body = await (await logsGet(new Request('http://x/api/collect/logs'))).json()
     expect(body.rows[0]).toMatchObject({ log_id: 'l1', error_msg: null })
+  })
+
+  it('제출 목록: 기관 지정 없이도 전체 목록(게스트는 소속 기관이 없음)', async () => {
+    mockReader.db = fakeDb({ submissions: [{ submission_id: 'sub1', status: 'approved' }] })
+    const res = await submissionGet(new Request('http://x/api/submission?tenant_id='))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual([{ submission_id: 'sub1', status: 'approved' }])
   })
 })
