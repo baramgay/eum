@@ -22,8 +22,9 @@ export async function GET(req: Request) {
   // 전체 열람 권한(센터·게스트)은 기관 지정이 없으면 전체 목록 — process 목록과 같은 규칙
   if (all || (reader.seeAll && !tenantId)) {
     if (!reader.seeAll) return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
-    const { data } = await supabase.from('submissions')
+    const { data, error } = await supabase.from('submissions')
       .select('*, consultant_comments(count)').order('submitted_at', { ascending: false })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json(data ?? [])
   }
 

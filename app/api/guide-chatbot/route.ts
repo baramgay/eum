@@ -64,7 +64,8 @@ export async function POST(req: Request) {
     const result = await chatCompletionGateway({ messages, userId: userId, maxTokens: 512 })
     const { sanitized: safeContent } = sanitizeOutput(result.content)
     return NextResponse.json({ content: safeContent, sources, model: result.model })
-  } catch {
+  } catch (e) {
+    console.error('[guide-chatbot] LLM 호출 실패:', e instanceof Error ? e.message : e)
     return NextResponse.json({ error: 'AI 응답 생성에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, { status: 500 })
   }
 }
