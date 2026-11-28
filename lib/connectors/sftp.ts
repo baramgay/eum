@@ -1,5 +1,6 @@
 import type { ConnectorResult, SftpConfig } from './types'
 import { sftpSchema } from './types'
+import { assertPublicHost } from '../net-guard'
 
 export async function checkSftp(config: unknown): Promise<ConnectorResult> {
   const parsed = sftpSchema.safeParse(config)
@@ -9,6 +10,7 @@ export async function checkSftp(config: unknown): Promise<ConnectorResult> {
   const cfg = parsed.data as SftpConfig
 
   try {
+    await assertPublicHost(cfg.host)
     const mod = await import('ssh2-sftp-client')
     const Client = (mod as { default: new () => any }).default
     const client = new Client()
