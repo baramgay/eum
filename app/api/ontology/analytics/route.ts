@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { runAnalytics } from '@/lib/ontology/analytics'
 import type { AnalyticsPayload, AnalyticsResult } from '@/lib/ontology/types'
-import { requireUser } from '@/lib/api/auth'
+import { getReader } from '@/lib/api/reader'
 
 const VALID_METRICS = ['degree', 'weightedDegree', 'betweenness', 'closeness', 'eigenvector']
 const VALID_TYPES = ['centrality', 'community', 'path', 'similarity', 'anomaly']
@@ -59,9 +58,9 @@ export async function GET(req: Request) {
 async function handleAnalytics(body: Record<string, unknown>) {
   const payload = parsePayload(body)
 
-  const supabase = await createClient()
-  const authResult = await requireUser(supabase)
-  if (!authResult.ok) return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const supabase = reader.db
 
   const { data: nodes } = await supabase.from('onto_objects').select('*')
   const { data: edges } = await supabase.from('onto_links').select('*')

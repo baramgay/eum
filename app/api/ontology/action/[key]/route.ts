@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { scoreAction, listActions } from '@/lib/ontology/core'
 import { requireUser } from '@/lib/api/auth'
 
@@ -21,9 +22,9 @@ export async function GET(
   const { searchParams } = new URL(req.url)
   const top = Math.min(parseInt(searchParams.get('top') ?? '10', 10), 50)
 
-  const supabase = await createClient()
-  const authResult = await requireUser(supabase)
-  if (!authResult.ok) return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase } = reader
 
   return NextResponse.json({
     action: meta.name,

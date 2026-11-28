@@ -1,15 +1,16 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { checkDatasetAccess } from '@/lib/api/auth'
 
 export async function GET(req: NextRequest) {
   const datasetId = req.nextUrl.searchParams.get('dataset_id')
   if (!datasetId) return NextResponse.json({ checked_ids: [] })
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase, user } = reader
 
   const access = await checkDatasetAccess(supabase, user, datasetId)
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status })

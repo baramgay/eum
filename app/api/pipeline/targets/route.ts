@@ -1,19 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET(req: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증 필요' }, { status: 401 })
+  const { db: supabase } = reader
 
-  const role = user.app_metadata?.role as string | undefined
-  let tenantId: string
-  if (isPrivilegedRole(role)) {
-    tenantId = req.nextUrl.searchParams.get('tenant_id') ?? (user.app_metadata?.tenant_id as string)
-  } else {
-    tenantId = user.app_metadata?.tenant_id as string
-  }
+  const tenantId = (reader.seeAll ? req.nextUrl.searchParams.get('tenant_id') : null) ?? reader.tenantId
+  if (!tenantId) return NextResponse.json({ error: 'tenant_id가 필요합니다' }, { status: 400 })
 
   const { data, error } = await supabase
     .from('evaluation_targets')

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { randomHex } from '@/lib/utils'
 import { isPrivilegedRole } from '@/lib/api/auth'
 
@@ -59,9 +60,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { db: supabase, user } = reader
 
   const q        = req.nextUrl.searchParams.get('q') ?? ''
   const theme    = req.nextUrl.searchParams.get('theme') ?? ''
