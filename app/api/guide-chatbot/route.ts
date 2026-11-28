@@ -4,7 +4,8 @@ import { retrieveContext } from '@/lib/ai/retriever'
 import { buildSystemPrompt } from '@/lib/ai/prompts'
 import { chatCompletionGateway } from '@/lib/ai/gateway'
 import { sanitizeForLlm, sanitizeOutput } from '@/lib/ai/safety'
-import { checkAndIncrementQuota } from '@/lib/ai/quotas'
+import { checkAndIncrementQuota, GUEST_USER_ID } from '@/lib/ai/quotas'
+import { isAuthDisabled } from '@/lib/auth-mode'
 import { SlidingWindowRateLimiter, aiIpLimiter, getClientIp } from '@/lib/rate-limit'
 
 const limiter = new SlidingWindowRateLimiter(60_000, 5)
@@ -21,9 +22,12 @@ export async function POST(req: Request) {
   }
   const authClient = await createClient()
   const { data: { user } } = await authClient.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  // 공개 체험 게스트: 전체 일일 총량 안에서 허용
+  const guest = !user && isAuthDisabled()
+  if (!user && !guest) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const userId = user?.id ?? GUEST_USER_ID
 
-  const rate = limiter.isAllowed(user.id)
+  const rate = limiter.isAllowed(user ? userId : `guest:${getClientIp(req)}`)
   if (!rate.allowed) {
     return NextResponse.json(
       { error: '너무 많은 요청입니다. 잠시 후 다시 시도해 주세요.' },
@@ -43,7 +47,7 @@ export async function POST(req: Request) {
   const sb = await createServiceClient()
 
   // 원자적 할당량 체크 + 카운터 증가 (service client로 SECURITY DEFINER 함수 호출)
-  const quota = await checkAndIncrementQuota(user.id, sb)
+  const quota = await checkAndIncrementQuota(userId, sb)
   if (!quota.allowed) return NextResponse.json({ error: quota.reason }, { status: 429 })
 
   const sources = await retrieveContext(sb, sanitized, 4)
@@ -57,7 +61,7 @@ export async function POST(req: Request) {
   ]
 
   try {
-    const result = await chatCompletionGateway({ messages, userId: user.id, maxTokens: 512 })
+    const result = await chatCompletionGateway({ messages, userId: userId, maxTokens: 512 })
     const { sanitized: safeContent } = sanitizeOutput(result.content)
     return NextResponse.json({ content: safeContent, sources, model: result.model })
   } catch {

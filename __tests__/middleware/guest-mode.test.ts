@@ -53,6 +53,10 @@ describe('proxy — 공개 체험 모드 게스트', () => {
     expect(res.body?.error).toContain('조회만')
   })
 
+  it.each(['/api/ai/chat', '/api/guide-chatbot'])('게스트 AI %s POST 통과(라우트가 IP 제한·일일 총량 적용)', async (p) => {
+    expect(((await proxy(req(p, 'POST'))) as unknown as Res).type).toBe('next')
+  })
+
   it('공개 접두 경로(텍스트 분석)는 쓰기여도 통과', async () => {
     expect(((await proxy(req('/api/ontology/text-analysis', 'POST'))) as unknown as Res).type).toBe('next')
   })

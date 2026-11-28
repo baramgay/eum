@@ -4,6 +4,10 @@ import { logger } from '@/lib/logger'
 const DAILY_LIMIT = 100
 const MONTHLY_LIMIT = 2000
 
+/** 공개 체험 게스트의 AI 호출 식별자 — 개인 쿼터 대신 전체 게스트 일일 총량(guest_ai_usage)으로 제한한다 */
+export const GUEST_USER_ID = 'guest'
+const GUEST_DAILY_LIMIT = Number(process.env.GUEST_AI_DAILY_LIMIT) || 300
+
 export interface QuotaCheck {
   allowed: boolean
   reason?: string
@@ -27,9 +31,9 @@ export async function checkAndIncrementQuota(
   userId: string,
   supabase: SupabaseClient,
 ): Promise<QuotaCheck> {
-  const { data, error } = await supabase.rpc('increment_and_check_quota', {
-    p_user_id: userId,
-  })
+  const { data, error } = userId === GUEST_USER_ID
+    ? await supabase.rpc('increment_guest_ai_quota', { p_daily_limit: GUEST_DAILY_LIMIT })
+    : await supabase.rpc('increment_and_check_quota', { p_user_id: userId })
 
   if (error) {
     logger.error('quota rpc error', { error })
