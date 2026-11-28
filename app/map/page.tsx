@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
-import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { getPageUser } from '@/lib/auth-mode'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import Header from '@/components/layout/Header'
@@ -19,8 +19,7 @@ function loadSampleFacilities(): Partial<Facility>[] {
 
 export default async function MapPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user && process.env.NEXT_PUBLIC_AUTH_DISABLED !== 'true') redirect('/login')
+  const user = await getPageUser(supabase)
 
   const dbFacilities = (await supabase
     .from('gold_public_facility')

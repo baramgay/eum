@@ -1,17 +1,24 @@
+import { redirect } from 'next/navigation'
+
 /**
- * 공개 체험 모드 플래그.
+ * 공개 체험 모드 플래그 — 인증 경계는 이 파일과 `proxy.ts` 두 곳에만 둔다.
  *
- * `NEXT_PUBLIC_AUTH_DISABLED=true` 이면 로그인 없이 사이트를 열람할 수 있다.
- * - proxy: 미인증 페이지 접근을 /login으로 보내지 않는다 (API 401·관리자 역할 검사는 유지)
- * - Server Component 페이지: `user`가 없어도 리다이렉트하지 않고 게스트로 렌더링
- * - 클라이언트 부트스트랩이 Supabase 익명 세션을 발급받아 이후 API 호출이 기존
- *   인증·RLS 규칙 그대로 통과한다 (별도 Supabase 설정: Authentication → Anonymous sign-ins 허용 필요)
- *
- * NEXT_PUBLIC_ 접두라 클라이언트 번들에 인라인된다. 서버·엣지에서도 동일 값으로 읽힌다.
+ * `NEXT_PUBLIC_AUTH_DISABLED=true` 이면 로그인 없이 누구나 열람한다.
+ * - 비로그인 방문자는 세션 없는 **게스트**다(DB에서는 `anon` 역할).
+ * - proxy: 게스트의 페이지·GET API는 통과, 쓰기 API(POST·PUT·PATCH·DELETE)는 일괄 401.
+ * - 페이지: `getPageUser()`가 게스트면 null을 돌려주고, 플래그가 꺼져 있으면 /login으로 보낸다.
+ * 로그인을 다시 붙일 때는 플래그만 끄면 원래 동작으로 돌아간다.
  */
 export function isAuthDisabled(): boolean {
   return process.env.NEXT_PUBLIC_AUTH_DISABLED === 'true'
 }
 
-/** 서버 컴포넌트에서만 사용: 빌드 시점이 아닌 요청 시점 값을 읽는다. */
-export const AUTH_DISABLED_SERVER_FLAG = 'NEXT_PUBLIC_AUTH_DISABLED'
+type PageUser = { email?: string; app_metadata?: { role?: string; tenant_id?: string; [key: string]: unknown } }
+type AuthClient = { auth: { getUser: () => Promise<{ data: { user: unknown } }> } }
+
+/** 서버 컴포넌트 페이지 공통 인증 경계. 게스트면 null. */
+export async function getPageUser(supabase: AuthClient): Promise<PageUser | null> {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user && !isAuthDisabled()) redirect('/login')
+  return user as PageUser | null
+}
