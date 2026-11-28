@@ -1,5 +1,6 @@
 import type { Client as PgClient } from 'pg'
 import type { ConnectorResult } from './types'
+import { assertPublicHost } from '../net-guard'
 
 export interface PostgresCheckConfig {
   host: string
@@ -106,6 +107,7 @@ async function withPgClient<T>(
   config: PostgresCheckConfig,
   fn: (client: PgClient) => Promise<T>,
 ): Promise<T> {
+  await assertPublicHost(config.host)
   const client = await createPgClient(config)
   await client.connect()
   try {

@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { inferSchema } from './submission'
 import { randomHex } from './utils'
 import { runAll } from './quality'
+import { safeFetch } from './net-guard'
 import {
   isPublicDataPortalUrl,
   normalizePublicDataPortalResponse,
@@ -277,7 +278,7 @@ async function fetchOnce(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
   try {
-    const res = await fetch(url.toString(), {
+    const res = await safeFetch(url.toString(), {
       method:  src.method,
       headers: buildHeaders(src),
       body:    src.method === 'POST' && src.request_body
