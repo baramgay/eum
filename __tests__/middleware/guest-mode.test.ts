@@ -61,9 +61,7 @@ describe('proxy — 공개 체험 모드 게스트', () => {
     expect(((await proxy(req('/api/ontology/text-analysis', 'POST'))) as unknown as Res).type).toBe('next')
   })
 
-  it('/login은 홈으로', async () => {
-    const res = (await proxy(req('/login'))) as unknown as Res
-    expect(res.type).toBe('redirect')
-    expect(res.url).toBe('http://localhost/')
+  it('/login은 열림(담당자 선택 로그인)', async () => {
+    expect(((await proxy(req('/login'))) as unknown as Res).type).toBe('next')
   })
 })

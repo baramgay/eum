@@ -68,16 +68,6 @@ export async function proxy(request: NextRequest) {
 
   const isPublic = PUBLIC_PREFIXES.some(p => pathname.startsWith(p))
 
-  // 공개 체험 모드: 로그인 페이지는 대시보드로, 나머지 페이지는 그대로 통과
-  // (API 401·관리자 역할 검사는 아래에서 그대로 적용)
-  if (AUTH_DISABLED && pathname === '/login') {
-    const homeUrl = request.nextUrl.clone()
-    homeUrl.pathname = '/'
-    const res = NextResponse.redirect(homeUrl)
-    logAccess(res)
-    return res
-  }
-
   // 미인증 사용자가 보호 경로 접근 → API는 JSON 401, 페이지는 로그인으로
   // (공개 체험 모드: 게스트는 페이지·조회 API 통과, 쓰기 API만 401)
   if (!user && !isPublic) {
@@ -87,7 +77,7 @@ export async function proxy(request: NextRequest) {
       return supabaseResponse
     }
     if (isApi) {
-      const error = AUTH_DISABLED ? '공개 체험 모드에서는 조회만 가능합니다' : 'Unauthorized'
+      const error = AUTH_DISABLED ? '공개 체험 모드에서는 조회만 가능합니다. 저장·실행은 담당자 로그인 후 이용해 주세요' : 'Unauthorized'
       const res = NextResponse.json({ error }, { status: 401 })
       logAccess(res)
       return res
