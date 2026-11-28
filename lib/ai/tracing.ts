@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import { createServiceClient } from '@/lib/supabase/server'
 import { redactSensitive } from './safety'
+import { GUEST_USER_ID } from './quotas'
 
 export interface LlmEvent {
   traceId?: string
@@ -62,7 +63,7 @@ export async function logLlmCall(payload: LlmCallPayload): Promise<void> {
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.NEXT_PUBLIC_SUPABASE_URL) return
     const sb = await createServiceClient()
     await sb.from('llm_calls').insert({
-      user_id: payload.user_id ?? null,
+      user_id: payload.user_id === GUEST_USER_ID ? null : payload.user_id ?? null,
       model: payload.model ?? null,
       messages: redactMessages(payload.messages),
       response: payload.response ? redactSensitive(payload.response) : null,

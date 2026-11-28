@@ -10,6 +10,8 @@ const DEV_BYPASS = process.env.NODE_ENV !== 'production' && process.env.DEV_BYPA
 // 쓰기 API는 이 파일에서 일괄 차단한다. 관리자 역할 검사는 그대로 유지한다.
 const AUTH_DISABLED = process.env.NEXT_PUBLIC_AUTH_DISABLED === 'true'
 const READ_METHODS = new Set(['GET', 'HEAD'])
+// 게스트에게 허용하는 쓰기 메서드 API — AI 질의(라우트가 IP 제한·일일 총량·공개 데이터 범위를 건다)
+const GUEST_POST_PATHS = new Set(['/api/ai/chat', '/api/guide-chatbot'])
 
 // 인증 없이 접근 가능한 경로
 // 주의: /api/ 전체를 공개로 열면 모든 API 인증이 각 route에만 의존하므로 명시적으로 한정
@@ -80,7 +82,7 @@ export async function proxy(request: NextRequest) {
   // (공개 체험 모드: 게스트는 페이지·조회 API 통과, 쓰기 API만 401)
   if (!user && !isPublic) {
     const isApi = pathname.startsWith('/api/')
-    if (AUTH_DISABLED && (!isApi || READ_METHODS.has(request.method))) {
+    if (AUTH_DISABLED && (!isApi || READ_METHODS.has(request.method) || GUEST_POST_PATHS.has(pathname))) {
       logAccess(supabaseResponse)
       return supabaseResponse
     }

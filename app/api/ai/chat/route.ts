@@ -12,7 +12,8 @@ import {
 } from '@/lib/ai/tool-executor'
 import { chatCompletionGateway, type ChatMessage, type ToolCall } from '@/lib/ai/gateway'
 import { generateTraceId } from '@/lib/ai/tracing'
-import { checkAndIncrementQuota } from '@/lib/ai/quotas'
+import { checkAndIncrementQuota, GUEST_USER_ID } from '@/lib/ai/quotas'
+import { isAuthDisabled } from '@/lib/auth-mode'
 import { sanitizeForLlm, sanitizeOutput } from '@/lib/ai/safety'
 import { buildDynamicTools } from '@/lib/ai/tools'
 import type { AccessScope } from '@/lib/ai/nl-to-sql'
@@ -132,12 +133,15 @@ export async function POST(req: NextRequest) {
   }
   const authClient = await createClient()
   const { data: { user }, error: userError } = await authClient.auth.getUser()
-  if (userError || !user) {
+  // 공개 체험 게스트: 대화 저장 없이 공개 데이터 범위·전체 일일 총량 안에서 허용
+  const guest = !user && isAuthDisabled()
+  if (!guest && (userError || !user)) {
     return NextResponse.json({ error: '인증되지 않았습니다' }, { status: 401 })
   }
+  const userId = user?.id ?? GUEST_USER_ID
 
-  // 분당 10회 속도 제한
-  const rate = limiter.isAllowed(user.id)
+  // 분당 10회 속도 제한(게스트는 IP 단위)
+  const rate = limiter.isAllowed(user ? userId : `guest:${getClientIp(req)}`)
   if (!rate.allowed) {
     return NextResponse.json(
       { error: '너무 많은 요청입니다. 잠시 후 다시 시도해 주세요.' },
@@ -180,7 +184,7 @@ export async function POST(req: NextRequest) {
   const supabase = await createServiceClient()
 
   // 원자적 할당량 체크 + 첫 번째 LLM 호출 카운터 증가 (TOCTOU 방지)
-  const quota = await checkAndIncrementQuota(user.id, supabase)
+  const quota = await checkAndIncrementQuota(userId, supabase)
   if (!quota.allowed) {
     return NextResponse.json({ error: quota.reason }, { status: 429 })
   }
@@ -188,9 +192,9 @@ export async function POST(req: NextRequest) {
   const traceId = generateTraceId()
 
   // 서버 측 대화 기록 로드 및 병합
-  let conversationId: string | null | undefined = body.conversation_id
+  let conversationId: string | null | undefined = guest ? undefined : body.conversation_id
   const serverMessages = conversationId
-    ? await loadConversationMessages(supabase, conversationId, user.id)
+    ? await loadConversationMessages(supabase, conversationId, userId)
     : []
 
   const conversationMessages = serverMessages.length > 0
@@ -199,7 +203,7 @@ export async function POST(req: NextRequest) {
         m.role === 'user' && m === lastUser ? { ...m, content: sanitizedUserContent } : m,
       )
 
-  conversationId = await upsertConversation(supabase, user.id, conversationId, conversationMessages)
+  conversationId = guest ? null : await upsertConversation(supabase, userId, conversationId, conversationMessages)
 
   const intentHint = detectIntentHints(sanitizedUserContent)
   const intentBlock = formatIntentHintBlock(intentHint)
@@ -212,9 +216,9 @@ export async function POST(req: NextRequest) {
   const systemPrompt = buildSystemPrompt(enrichedSources, intentBlock)
 
   try {
-    const scope: AccessScope = {
-      role: user.app_metadata?.role as string | undefined,
-      tenantId: user.app_metadata?.tenant_id as string | undefined,
+    const scope: AccessScope = guest ? { role: 'public' } : {
+      role: user?.app_metadata?.role as string | undefined,
+      tenantId: user?.app_metadata?.tenant_id as string | undefined,
     }
 
     // 멀티 라운드 도구 루프 (라운드 내 도구는 병렬 실행)
@@ -230,11 +234,11 @@ export async function POST(req: NextRequest) {
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       if (round > 0) {
-        const q = await checkAndIncrementQuota(user.id, supabase)
+        const q = await checkAndIncrementQuota(userId, supabase)
         if (!q.allowed) break
       }
 
-      const llmOut = await callLlm(workingMessages, tools, user.id, traceId)
+      const llmOut = await callLlm(workingMessages, tools, userId, traceId)
       lastModel = llmOut.model
       assistantContent = llmOut.content ?? assistantContent
 
@@ -250,7 +254,7 @@ export async function POST(req: NextRequest) {
         tool_calls: lastToolCalls,
       })
 
-      const executed = await executeToolCallsParallel(supabase, lastToolCalls, user.id, scope)
+      const executed = await executeToolCallsParallel(supabase, lastToolCalls, userId, scope)
       for (const { call, exec } of executed) {
         const { content, result } = exec
         const ok = !content.includes('"error"') || !!result
