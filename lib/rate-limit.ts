@@ -55,3 +55,15 @@ export class SlidingWindowRateLimiter {
     this.windows.clear()
   }
 }
+
+/** 요청자 IP. Vercel이 넣는 x-forwarded-for의 첫 값을 쓴다. */
+export function getClientIp(req: Request): string {
+  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'unknown'
+}
+
+/**
+ * LLM을 부르는 모든 엔드포인트가 공유하는 IP 단위 제한 (분당 20회).
+ * 사용자별 제한만으로는 계정을 새로 만들어 우회할 수 있어 비용 상한 역할을 겸한다.
+ * shortcut: 인스턴스 메모리 기준이라 서버리스 인스턴스가 늘면 느슨해진다. 전역 일일 상한은 DB 카운터로 옮길 것.
+ */
+export const aiIpLimiter = new SlidingWindowRateLimiter(60_000, 20)
