@@ -3,7 +3,7 @@
  * 2026 평가편람 5개 영역 지표를 Supabase 데이터에서 자동 산출
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { chatCompletion } from './ai/provider'
+import { chatCompletion, isLlmConfigured } from './ai/provider'
 
 // 2026 평가편람 기준 (개방·활용 50, 관리체계 11, 합계 200 + 가점 5)
 export const AREAS = [
@@ -39,7 +39,7 @@ async function ensureAiReadySuggestions(
   const existing = parseSuggestions(row.suggestions)
   if (existing) return existing
   if (!supabase) return null
-  if (!process.env.QWEN_API_KEY) return null
+  if (!isLlmConfigured()) return null
 
   const datasetId = row.dataset_id as string | undefined
   if (!datasetId) return null

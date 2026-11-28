@@ -24,8 +24,11 @@ const serverSchema = z.object({
   COLLECTION_SECRET: str(z.string().min(1)),
   PRIMARY_LLM_PROVIDER: z.preprocess(
     (v) => (v === '' ? undefined : v),
-    z.enum(['qwen', 'local']).default('qwen'),
+    z.enum(['deepseek', 'qwen', 'local']).default('deepseek'),
   ),
+  DEEPSEEK_API_KEY: optStr,
+  DEEPSEEK_BASE_URL: optUrl,
+  DEEPSEEK_MODEL: z.string().default('deepseek-flash'),
   QWEN_API_KEY: optStr,
   QWEN_BASE_URL: optUrl,
   QWEN_MODEL: z.string().default('qwen-turbo'),

@@ -6,10 +6,10 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-key'
 
 import { POST } from '@/app/api/analyze/narrate/route'
 import { createClient } from '@/lib/supabase/server'
-import { chatCompletion } from '@/lib/ai/provider'
+import { chatCompletion, isLlmConfigured } from '@/lib/ai/provider'
 
 jest.mock('@/lib/supabase/server', () => ({ createClient: jest.fn() }))
-jest.mock('@/lib/ai/provider', () => ({ chatCompletion: jest.fn() }))
+jest.mock('@/lib/ai/provider', () => ({ chatCompletion: jest.fn(), isLlmConfigured: jest.fn() }))
 
 function makeRequest(body: unknown) {
   return new Request('http://localhost/api/analyze/narrate', {
@@ -22,11 +22,7 @@ function makeRequest(body: unknown) {
 describe('POST /api/analyze/narrate', () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    process.env.QWEN_API_KEY = 'test-key'
-  })
-
-  afterEach(() => {
-    delete process.env.QWEN_API_KEY
+    ;(isLlmConfigured as jest.Mock).mockReturnValue(true)
   })
 
   it('인증 없음 → 401', async () => {
@@ -37,8 +33,8 @@ describe('POST /api/analyze/narrate', () => {
     expect(res.status).toBe(401)
   })
 
-  it('QWEN_API_KEY 미설정 → 503', async () => {
-    delete process.env.QWEN_API_KEY
+  it('LLM 키 미설정 → 503', async () => {
+    ;(isLlmConfigured as jest.Mock).mockReturnValue(false)
     ;(createClient as jest.Mock).mockResolvedValue({
       auth: { getUser: jest.fn().mockResolvedValue({ data: { user: { id: 'u1' } }, error: null }) },
     })

@@ -33,9 +33,8 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<Supabase anon key>
 SUPABASE_SERVICE_ROLE_KEY=<Supabase service role key>
 COLLECTION_SECRET=<32바이트 이상 AES-256 암호화 키>
 NEXT_PUBLIC_APP_URL=http://localhost:3001
-QWEN_API_KEY=<Alibaba Cloud MaaS API key>
-QWEN_BASE_URL=<Qwen 엔드포인트>
-QWEN_MODEL=qwen-turbo
+DEEPSEEK_API_KEY=<DeepSeek API key>      # 기본 LLM (모델 deepseek-flash)
+# QWEN_API_KEY / QWEN_BASE_URL / QWEN_MODEL  # 선택: 예비 LLM
 NEXT_PUBLIC_KAKAO_MAP_KEY=<카카오 JavaScript 키>
 RESEND_API_KEY=<Resend API key>
 RESEND_FROM_EMAIL=<발신 이메일>

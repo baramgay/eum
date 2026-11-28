@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { jsonError, jsonOk } from '@/lib/api'
-import { chatCompletion } from '@/lib/ai/provider'
+import { chatCompletion, isLlmConfigured } from '@/lib/ai/provider'
 import { aiIpLimiter, getClientIp } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
@@ -31,8 +31,8 @@ export async function POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return jsonError('인증이 필요합니다', 401)
 
-  if (!process.env.QWEN_API_KEY) {
-    return jsonError('AI 해설 기능이 비활성화되어 있습니다 (QWEN_API_KEY 미설정)', 503)
+  if (!isLlmConfigured()) {
+    return jsonError('AI 해설 기능이 비활성화되어 있습니다 (LLM API 키 미설정)', 503)
   }
 
   const body = await req.json() as {
