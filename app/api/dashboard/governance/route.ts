@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { isPrivilegedRole } from '@/lib/api/auth'
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
-  if (!isPrivilegedRole(user.app_metadata?.role)) {
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  if (!reader.seeAll) {
     return NextResponse.json({ error: '센터 권한이 필요합니다' }, { status: 403 })
   }
 

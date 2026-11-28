@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { logAction } from '@/lib/audit'
 import { isPrivilegedRole, requireUser } from '@/lib/api/auth'
 
@@ -9,14 +10,12 @@ const PUBLIC_COLUMNS = 'tenant_id,name,gov_type,sgg_cd,onboarded'
 const PRIVILEGED_COLUMNS = `${PUBLIC_COLUMNS},status,reject_reason,notes`
 
 export async function GET() {
-  const supabase = await createClient()
-  const authResult = await requireUser(supabase)
-  if (!authResult.ok) return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase } = reader
 
-  // status/reject_reason/notes는 관리 목적 정보라 center/admin에게만 반환한다.
-  // (다른 기관 목록 조회 용도로는 tenant_id/name 등 공개 컬럼이면 충분하다)
-  const role = authResult.user.app_metadata?.role
-  const columns = isPrivilegedRole(role) ? PRIVILEGED_COLUMNS : PUBLIC_COLUMNS
+  // status/reject_reason/notes는 관리 목적 정보라 로그인한 center/admin에게만 반환한다(게스트 제외).
+  const columns = reader.seeAll && !reader.guest ? PRIVILEGED_COLUMNS : PUBLIC_COLUMNS
 
   const { data } = await supabase.from('tenants').select(columns)
     .order('gov_type', { ascending: false }).order('name')

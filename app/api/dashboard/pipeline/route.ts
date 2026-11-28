@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 
 export const revalidate = 60
 
@@ -27,9 +28,9 @@ export interface PipelineDetailData {
 }
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase, user } = reader
 
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
   const todayStr = `${today()}T00:00:00`
@@ -67,7 +68,8 @@ export async function GET() {
     .map(l => ({
       id: l.source_id,
       name: (l.collection_sources as unknown as { name: string } | null)?.name ?? l.source_id,
-      error_msg: l.error_msg ?? null,
+      // 게스트에는 원문 오류(외부 응답 본문 일부)를 숨긴다
+      error_msg: reader.guest ? null : l.error_msg ?? null,
       started_at: l.started_at,
     }))
 

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { checkDatasetAccess } from '@/lib/api/auth'
 import { resolveSourceKind, toCSV } from '@/lib/utilization'
 import { readFile } from 'fs/promises'
@@ -81,9 +82,9 @@ export async function GET(
   const { searchParams } = new URL(req.url)
   const format = searchParams.get('format') === 'json' ? 'json' : 'csv'
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return new Response(JSON.stringify({ error: '인증이 필요합니다.' }), { status: 401 })
+  const reader = await getReader()
+  if (!reader) return new Response(JSON.stringify({ error: '인증이 필요합니다.' }), { status: 401 })
+  const { db: supabase, user } = reader
 
   const access = await checkDatasetAccess(supabase, user, id)
   if (!access.ok) return new Response(JSON.stringify({ error: access.error }), { status: access.status })

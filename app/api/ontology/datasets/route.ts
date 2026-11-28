@@ -1,13 +1,14 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { jsonError, jsonOk } from '@/lib/api'
 
 export async function GET(req: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) {
+  const reader = await getReader()
+  if (!reader) {
     return jsonError('인증이 필요합니다', 401)
   }
+  const { db: supabase, user } = reader
 
   const { searchParams } = new URL(req.url)
   const label = searchParams.get('label') ?? ''

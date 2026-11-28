@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { logAction, logTenantStatusChanged } from '@/lib/audit'
 import { jsonError, jsonOk } from '@/lib/api'
 import { isPrivilegedRole } from '@/lib/api/auth'
@@ -16,9 +17,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return jsonError('인증이 필요합니다', 401)
+  const reader = await getReader()
+  if (!reader) return jsonError('인증이 필요합니다', 401)
+  const { db: supabase, user } = reader
 
   const { data, error } = await supabase
     .from('tenants')

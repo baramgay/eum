@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { randomHex } from '@/lib/utils'
 import { isPrivilegedRole } from '@/lib/api/auth'
 
@@ -30,12 +31,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json([])
-
-  const role     = (user.app_metadata?.role as string | undefined) ?? ''
-  const tenantId = (user.app_metadata?.tenant_id as string | undefined) ?? ''
+  const reader = await getReader()
+  if (!reader) return NextResponse.json([])
+  const { db: supabase, tenantId, seeAll } = reader
   const limit    = Math.min(Number(new URL(req.url).searchParams.get('limit') ?? '5'), 20)
 
   let query = supabase
@@ -44,8 +42,8 @@ export async function GET(req: NextRequest) {
     .order('created_at', { ascending: false })
     .limit(limit)
 
-  if (!isPrivilegedRole(role)) {
-    query = query.eq('tenant_id', tenantId)
+  if (!seeAll) {
+    query = query.eq('tenant_id', tenantId ?? '')
   }
 
   const { data } = await query

@@ -1,8 +1,8 @@
-import { createClient, createServiceClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/server'
 import { computeIndicators } from '@/lib/evaluation'
 import { jsonOk, jsonError } from '@/lib/api'
 import { unstable_cache } from 'next/cache'
-import { requireUser } from '@/lib/api/auth'
+import { getReader } from '@/lib/api/reader'
 
 const getCachedIndicators = unstable_cache(
   async () => {
@@ -18,8 +18,7 @@ function formatDate(d: Date) {
 }
 
 export async function GET() {
-  const authResult = await requireUser(await createClient())
-  if (!authResult.ok) return jsonError(authResult.error, authResult.status)
+  if (!(await getReader())) return jsonError('인증이 필요합니다', 401)
 
   const supabase = await createServiceClient()
   const today    = formatDate(new Date())

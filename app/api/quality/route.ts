@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { runAll, getQualityHistory, getQualityCompare, getLatestResults } from '@/lib/quality'
 import { createNotification } from '@/lib/notifications'
 import { jsonError } from '@/lib/api'
@@ -44,11 +45,11 @@ async function measureReadiness(
 
 export async function GET(req: NextRequest) {
   try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
+    const reader = await getReader()
+    if (!reader) {
       return jsonError('인증이 필요합니다', 401)
     }
+    const { db: supabase } = reader
 
     const { searchParams } = new URL(req.url)
     const view = searchParams.get('view') ?? 'results'

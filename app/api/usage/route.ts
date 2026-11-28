@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 
 export async function GET(req: NextRequest) {
   const period = req.nextUrl.searchParams.get('period') ?? 'month'
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { db: supabase, user } = reader
 
   const now = new Date()
   const cutoff = new Date(now)

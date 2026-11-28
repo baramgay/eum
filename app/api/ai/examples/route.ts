@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 
 const SIGUN_LIST = [
   '창원시', '진주시', '통영시', '사천시', '김해시', '밀양시',
@@ -99,11 +100,11 @@ function buildExamples(rows: CatalogRow[]): ExampleItem[] {
 }
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user }, error: userError } = await supabase.auth.getUser()
-  if (userError || !user) {
+  const reader = await getReader()
+  if (!reader) {
     return NextResponse.json({ error: '인증되지 않았습니다' }, { status: 401 })
   }
+  const { db: supabase, user } = reader
 
   try {
     const { data, error } = await supabase
