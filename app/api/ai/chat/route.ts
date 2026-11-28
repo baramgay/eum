@@ -323,6 +323,7 @@ export async function POST(req: NextRequest) {
     })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
+    console.error('[ai/chat] 실패:', msg)
     const friendly =
       msg.includes('not configured') || msg.includes('LLM API')
         ? 'AI 엔진에 연결할 수 없습니다. 관리자에게 QWEN/로컬 LLM 설정을 확인해 주세요.'
