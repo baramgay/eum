@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isAuthDisabled } from '@/lib/auth-mode'
 import type { OntologyWorkspace, WorkspaceSnapshot } from '@/lib/ontology/types'
 
 const TABLE = 'ontology_workspaces'
@@ -13,6 +14,7 @@ export async function GET() {
   const supabase = await createClient()
   const { data: { user }, error: userError } = await supabase.auth.getUser()
   if (userError || !user) {
+    if (isAuthDisabled()) return NextResponse.json({ workspaces: [] })
     return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
   }
 

@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isAuthDisabled } from '@/lib/auth-mode'
 
 export async function GET(req: NextRequest) {
   const authClient = await createClient()
   const { data: { user }, error } = await authClient.auth.getUser()
   if (error || !user) {
+    // 공개 체험 게스트는 저장된 대화가 없다
+    if (isAuthDisabled()) return NextResponse.json({ conversations: [], messages: [] })
     return NextResponse.json({ error: '인증되지 않았습니다' }, { status: 401 })
   }
 

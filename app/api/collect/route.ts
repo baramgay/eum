@@ -1,25 +1,24 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getReader } from '@/lib/api/reader'
 import { newCollectId, newJobId, encryptAuthValue, encryptConnectorConfig, redactConnectorConfig } from '@/lib/collector'
-import { isPrivilegedRole } from '@/lib/api/auth'
 
 const SOURCE_SELECT = 'source_id,tenant_id,title,description,url,method,auth_type,auth_key,query_params,request_body,resp_format,json_path,theme,keywords,license,pagination_type,pagination_page_param,pagination_size_param,pagination_size,pagination_total_path,connector_config,created_at,updated_at'
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase } = reader
 
-  const role       = user.app_metadata?.role as string
-  const userTenant = user.app_metadata?.tenant_id as string
+  const userTenant = reader.tenantId
 
   let query = supabase
     .from('collection_sources')
     .select(SOURCE_SELECT)
     .order('created_at', { ascending: false })
 
-  if (!isPrivilegedRole(role)) {
-    query = query.eq('tenant_id', userTenant)
+  if (!reader.seeAll) {
+    query = query.eq('tenant_id', userTenant ?? '')
   }
 
   const { data: sources, error } = await query
@@ -33,10 +32,12 @@ export async function GET() {
     .in('source_id', sourceIds)
 
   const jobMap = new Map((jobs ?? []).map((j: { source_id: string }) => [j.source_id, j]))
-  return NextResponse.json(sources.map((s: { source_id: string; connector_config: Record<string, unknown> | null }) => ({
+  return NextResponse.json(sources.map((s: { source_id: string; url?: string | null; connector_config: Record<string, unknown> | null }) => ({
     ...s,
     connector_config: redactConnectorConfig(s.connector_config),
     job: jobMap.get(s.source_id) ?? null,
+    // 게스트에는 연결 정보(키 이름·질의 파라미터·본문·커넥터 설정·URL 질의문자열)를 내보내지 않는다
+    ...(reader.guest ? { url: s.url?.split('?')[0] ?? null, auth_key: null, query_params: null, request_body: null, connector_config: null } : {}),
   })))
 }
 

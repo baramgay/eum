@@ -1,16 +1,13 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { isPrivilegedRole } from '@/lib/api/auth'
+import { getReader } from '@/lib/api/reader'
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) {
-    return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
-  }
+  const reader = await getReader()
+  if (!reader) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  const { db: supabase } = reader
 
-  const role       = user.app_metadata?.role as string
-  const userTenant = user.app_metadata?.tenant_id as string
+  const userTenant = reader.tenantId
 
   let query = supabase
     .from('processing_runs')
@@ -18,13 +15,14 @@ export async function GET() {
     .order('started_at', { ascending: false })
     .limit(20)
 
-  if (!isPrivilegedRole(role)) {
-    query = query.eq('tenant_id', userTenant)
+  if (!reader.seeAll) {
+    query = query.eq('tenant_id', userTenant ?? '')
   }
 
   const { data, error } = await query
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-  return NextResponse.json(data ?? [])
+  // 게스트에는 가공 오류 원문(행 값이 섞일 수 있음)을 숨긴다
+  return NextResponse.json(reader.guest ? (data ?? []).map(r => ({ ...r, error_log: null })) : data ?? [])
 }

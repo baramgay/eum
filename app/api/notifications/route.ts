@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isAuthDisabled } from '@/lib/auth-mode'
 
 export async function GET() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
+  if (!user) return isAuthDisabled() ? NextResponse.json([]) : NextResponse.json({ error: '인증이 필요합니다' }, { status: 401 })
 
   const { data, error } = await supabase
     .from('notifications')
