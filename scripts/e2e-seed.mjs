@@ -3,11 +3,6 @@ import { createClient } from '@supabase/supabase-js'
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 
-const CENTER_EMAIL = process.env.TEST_CENTER_EMAIL || 'center@eum.test'
-const CENTER_PASSWORD = process.env.TEST_CENTER_PASSWORD || 'TestCenter123!'
-const AGENCY_EMAIL = process.env.TEST_AGENCY_EMAIL || 'changwon@eum.test'
-const AGENCY_PASSWORD = process.env.TEST_AGENCY_PASSWORD || 'TestAgency123!'
-
 const IS_CLEANUP = process.argv.includes('--cleanup')
 
 if (!URL || !SERVICE_KEY) {
@@ -18,28 +13,6 @@ if (!URL || !SERVICE_KEY) {
 const supabase = createClient(URL, SERVICE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
 })
-
-const TEST_USERS = [
-  {
-    email: CENTER_EMAIL,
-    password: CENTER_PASSWORD,
-    user_metadata: { role: 'center', tenant_id: '48000', name: 'E2E 센터 관리자' },
-  },
-  {
-    email: AGENCY_EMAIL,
-    password: AGENCY_PASSWORD,
-    user_metadata: { role: 'agency', tenant_id: '48121', name: 'E2E 창원시 담당자' },
-  },
-]
-
-async function listAllUsers() {
-  const { data, error } = await supabase.auth.admin.listUsers({ page: 1, per_page: 1000 })
-  if (error) {
-    console.error('사용자 목록 조회 오류:', error.message)
-    return []
-  }
-  return data?.users ?? []
-}
 
 async function seed() {
   console.log('▶ E2E 테스트 픽스처 초기화')
@@ -113,35 +86,6 @@ async function seed() {
     { onConflict: 'dataset_id', ignoreDuplicates: true }
   )
   if (catalogError) console.warn('catalog upsert 경고:', catalogError.message)
-
-  const existing = await listAllUsers()
-
-  for (const u of TEST_USERS) {
-    const found = existing.find(x => x.email === u.email)
-    if (found) {
-      const { error: updateError } = await supabase.auth.admin.updateUserById(found.id, {
-        password: u.password,
-        user_metadata: u.user_metadata,
-      })
-      if (updateError) {
-        console.warn(`  ⚠ ${u.email} 비밀번호 갱신 실패:`, updateError.message)
-      } else {
-        console.log(`  ℹ ${u.email} 이미 존재 (비밀번호 갱신)`)
-      }
-      continue
-    }
-    const { data, error } = await supabase.auth.admin.createUser({
-      email: u.email,
-      password: u.password,
-      email_confirm: true,
-      user_metadata: u.user_metadata,
-    })
-    if (error) {
-      console.error(`  ✗ ${u.email} 생성 실패:`, error.message)
-    } else {
-      console.log(`  ✓ ${u.email} 생성됨 (id: ${data.user.id})`)
-    }
-  }
 
   // 온톨로지 그래프 E2E 테스트용 최소 데이터를 직접 시드한다.
   // (buildOntology는 gold 테이블/RPC에 의존하므로, E2E 환경에 안정적인
@@ -221,38 +165,24 @@ async function seedOntology() {
   }
 }
 
+// E2E는 운영 DB에서 돈다 — 테스트가 만든 흔적이 공개 화면에 남지 않도록 지운다
 async function cleanup() {
-  console.log('▶ E2E 테스트 사용자 정리')
-  const existing = await listAllUsers()
-
-  for (const u of TEST_USERS) {
-    const found = existing.find(x => x.email === u.email)
-    if (!found) {
-      console.log(`  ℹ ${u.email} 없음`)
-      continue
-    }
-    const { error } = await supabase.auth.admin.deleteUser(found.id)
-    if (error) {
-      console.error(`  ✗ ${u.email} 삭제 실패:`, error.message)
-    } else {
-      console.log(`  ✓ ${u.email} 삭제됨`)
-    }
+  console.log('▶ E2E 데이터 정리')
+  const steps = [
+    ['onto_links', q => q.ilike('src', 'e2e:%')],
+    ['onto_objects', q => q.ilike('obj_id', 'e2e:%')],
+    ['quality_results', q => q.like('dataset_id', 'ds-e2e-%')],
+    ['quality_history', q => q.like('dataset_id', 'ds-e2e-%')],
+    ['catalog', q => q.like('dataset_id', 'ds-e2e-%')],
+    ['analysis_runs', q => q.ilike('dataset_label', 'e2e%')], // e2e-analytics.csv, E2E 시드 데이터셋 분석
+    ['api_keys', q => q.ilike('name', 'e2e%')], // 스모크 테스트가 발급한 'E2E 테스트 키'
+    ['ontology_workspaces', q => q.ilike('name', 'e2e-%')],
+  ]
+  for (const [table, where] of steps) {
+    const { error, count } = await where(supabase.from(table).delete({ count: 'exact' }))
+    if (error) console.warn(`  ⚠ ${table} 정리 경고:`, error.message)
+    else console.log(`  ✓ ${table} ${count ?? 0}건 삭제`)
   }
-
-  // E2E 온톨로지 데이터 정리
-  console.log('▶ 온톨로지 E2E 데이터 정리')
-  const { error: delLinksError } = await supabase
-    .from('onto_links')
-    .delete()
-    .ilike('src', 'e2e:%')
-  if (delLinksError) console.warn('  ⚠ onto_links 정리 경고:', delLinksError.message)
-
-  const { error: delNodesError } = await supabase
-    .from('onto_objects')
-    .delete()
-    .ilike('obj_id', 'e2e:%')
-  if (delNodesError) console.warn('  ⚠ onto_objects 정리 경고:', delNodesError.message)
-
   console.log('✅ E2E 정리 완료')
 }
 
