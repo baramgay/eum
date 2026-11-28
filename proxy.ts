@@ -6,8 +6,10 @@ import { recordAccessLog } from '@/lib/telemetry'
 const DEV_BYPASS = process.env.NODE_ENV !== 'production' && process.env.DEV_BYPASS === 'true'
 
 // 공개 체험 모드 — 로그인 없이 열람 허용 (Vercel env: NEXT_PUBLIC_AUTH_DISABLED=true)
-// 페이지 리다이렉트만 생략하고, /api 401·관리자 역할 검사는 그대로 유지한다.
+// 비로그인 방문자는 세션 없는 게스트: 페이지·GET API는 통과(각 라우트가 공개 범위를 결정),
+// 쓰기 API는 이 파일에서 일괄 차단한다. 관리자 역할 검사는 그대로 유지한다.
 const AUTH_DISABLED = process.env.NEXT_PUBLIC_AUTH_DISABLED === 'true'
+const READ_METHODS = new Set(['GET', 'HEAD'])
 
 // 인증 없이 접근 가능한 경로
 // 주의: /api/ 전체를 공개로 열면 모든 API 인증이 각 route에만 의존하므로 명시적으로 한정
@@ -75,16 +77,18 @@ export async function proxy(request: NextRequest) {
   }
 
   // 미인증 사용자가 보호 경로 접근 → API는 JSON 401, 페이지는 로그인으로
-  // (공개 체험 모드에서는 페이지 리다이렉트를 생략 — 익명 세션 부트스트랩이 이어받음)
+  // (공개 체험 모드: 게스트는 페이지·조회 API 통과, 쓰기 API만 401)
   if (!user && !isPublic) {
-    if (pathname.startsWith('/api/')) {
-      const res = NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-      logAccess(res)
-      return res
-    }
-    if (AUTH_DISABLED) {
+    const isApi = pathname.startsWith('/api/')
+    if (AUTH_DISABLED && (!isApi || READ_METHODS.has(request.method))) {
       logAccess(supabaseResponse)
       return supabaseResponse
+    }
+    if (isApi) {
+      const error = AUTH_DISABLED ? '공개 체험 모드에서는 조회만 가능합니다' : 'Unauthorized'
+      const res = NextResponse.json({ error }, { status: 401 })
+      logAccess(res)
+      return res
     }
     const loginUrl = request.nextUrl.clone()
     loginUrl.pathname = '/login'

@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
-import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { getPageUser } from '@/lib/auth-mode'
 import Header from '@/components/layout/Header'
 import AnalyticsClient from '@/components/analytics/AnalyticsClient'
 import ErrorBoundary from '@/components/common/ErrorBoundary'
@@ -22,8 +22,7 @@ function AnalyticsLoadingSkeleton() {
 
 export default async function AnalyticsPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user && process.env.NEXT_PUBLIC_AUTH_DISABLED !== 'true') redirect('/login')
+  const user = await getPageUser(supabase)
   const role     = (user?.app_metadata?.role as string | undefined) ?? 'viewer'
   const tenantId = (user?.app_metadata?.tenant_id as string | undefined) ?? ''
   return (
