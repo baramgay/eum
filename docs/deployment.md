@@ -4,7 +4,8 @@
 
 - **프론트엔드**: Vercel (`next build` → `next start`)
 - **백엔드/데이터**: Supabase (Postgres + Auth)
-- **CI/CD**: GitHub Actions
+- **CI**: GitHub Actions (`.github/workflows/ci.yml`)
+- **배포**: Vercel Git 연동 — `master` 반영 시 운영, PR마다 미리보기
 - **컨테이너**: Docker + docker-compose (로컬/온프레미스용)
 
 ## GitHub Actions Secrets
@@ -16,11 +17,8 @@
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key (서버/시드 전용) |
-| `SUPABASE_PROJECT_ID` | Supabase project ref |
-| `SUPABASE_ACCESS_TOKEN` | Supabase CLI access token |
-| `VERCEL_TOKEN` | Vercel CLI token |
-| `VERCEL_ORG_ID` | Vercel 조직 ID |
-| `VERCEL_PROJECT_ID` | Vercel 프로젝트 ID |
+| `SUPABASE_PROJECT_ID` | Supabase project ref (선택: CI 마이그레이션 목록 확인) |
+| `SUPABASE_ACCESS_TOKEN` | Supabase CLI access token (선택: 위와 같음) |
 | `TEST_CENTER_EMAIL` | E2E 센터 테스트 계정 이메일 |
 | `TEST_CENTER_PASSWORD` | E2E 센터 테스트 계정 비밀번호 |
 | `TEST_AGENCY_EMAIL` | E2E 기관 테스트 계정 이메일 |
@@ -78,7 +76,9 @@ docker-compose up --build
 
 ## 배포 워크플로우
 
-1. `main` 브랜치에 push하면 `.github/workflows/deploy.yml`이 실행됩니다.
-2. `ci` job이 `./.github/workflows/ci.yml`을 재사용하여 타입체크·린트·유닛테스트·빌드·E2E를 수행합니다.
-3. `deploy` job에서 Supabase 마이그레이션 dry-run을 확인합니다.
-4. 마지막으로 `vercel --prod`로 프로덕션 배포가 수행됩니다.
+배포 경로는 **Vercel Git 연동 하나**다. (GitHub Actions에서 `vercel --prod`를 다시 부르던 `deploy.yml`은 2026-11 중복 경로로 삭제)
+
+1. PR을 열면 CI(린트·타입·단위 테스트·빌드·E2E)와 Vercel 미리보기 배포가 돈다.
+2. `master`에 머지되는 순간 Vercel이 운영에 자동 배포한다.
+3. **스키마 변경이 있는 PR은 머지 전에** 마이그레이션을 운영 DB에 먼저 적용한다(`npx supabase db push` 또는 Supabase MCP). 코드가 새 스키마를 기대하므로 순서가 바뀌면 배포 직후 오류가 난다.
+4. 배포 후에는 운영 주소에서 브라우저로 확인한다.
