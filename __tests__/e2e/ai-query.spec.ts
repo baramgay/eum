@@ -226,7 +226,7 @@ test.describe('AI 질의', () => {
           ],
           follow_up: ['청년 주거지원 우선지역도 보여줘', '거창군 상세 현황'],
           tool_trace: [{ name: 'run_ontology_action', ok: true, summary: '정책액션스코어' }],
-          model: 'qwen-turbo',
+          model: 'openai/gpt-6-luna',
           conversation_id: 'e2e-conv',
         }),
       })
@@ -249,6 +249,7 @@ test.describe('AI 질의', () => {
       timeout: 5000,
     })
     await expect(page.getByRole('button', { name: /주거지원 우선지역/ })).toBeVisible()
-    await expect(page.getByText(/run_ontology_action|qwen-turbo/)).toBeVisible()
+    await expect(page.getByText('run_ontology_action', { exact: true })).toBeVisible()
+    await expect(page.getByText('openai/gpt-6-luna', { exact: true })).toBeVisible()
   })
 })
