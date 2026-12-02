@@ -34,8 +34,7 @@ Vercel 프로젝트 설정에서도 다음 환경 변수를 등록합니다.
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `CRON_SECRET`
 - `COLLECTION_SECRET`
-- `DEEPSEEK_API_KEY` (AI 기능, 기본 모델 `deepseek-flash` — `DEEPSEEK_MODEL`로 변경)
-- `QWEN_API_KEY` / `QWEN_BASE_URL` / `QWEN_MODEL` (선택, 예비 LLM)
+- `BIZROUTER_API_KEY` (AI 기능, 서버 전용) / `BIZROUTER_BASE_URL`(기본 `https://api.bizrouter.ai/v1`) / `BIZROUTER_MODEL`(기본 `openai/gpt-6-luna`)
 - `RESEND_API_KEY` / `RESEND_FROM_EMAIL` / `CENTER_NOTIFICATION_EMAIL` (선택)
 
 ## Supabase 마이그레이션

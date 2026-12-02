@@ -11,8 +11,9 @@ describe('lib/ai/provider', () => {
   })
 
   it('OpenAI 호환 엔드포인트로 요청을 본인다', async () => {
-    process.env.QWEN_BASE_URL = 'https://llm.example.com/v1'
-    process.env.QWEN_API_KEY = 'test-api-key'
+    process.env.BIZROUTER_BASE_URL = 'https://llm.example.com/v1'
+    process.env.BIZROUTER_API_KEY = 'test-api-key'
+    process.env.BIZROUTER_MODEL = 'qwen-turbo'
     const { chatCompletion } = require('@/lib/ai/provider')
 
     ;(global.fetch as jest.Mock).mockResolvedValue({
@@ -40,8 +41,9 @@ describe('lib/ai/provider', () => {
   })
 
   it('tools 옵션을 포함해 요청한다', async () => {
-    process.env.QWEN_BASE_URL = 'https://llm.example.com/v1'
-    process.env.QWEN_API_KEY = 'test-api-key'
+    process.env.BIZROUTER_BASE_URL = 'https://llm.example.com/v1'
+    process.env.BIZROUTER_API_KEY = 'test-api-key'
+    process.env.BIZROUTER_MODEL = 'qwen-turbo'
     const { chatCompletion } = require('@/lib/ai/provider')
     const tools = [{ type: 'function', function: { name: 'query_dataset' } }]
 
@@ -70,8 +72,9 @@ describe('lib/ai/provider', () => {
   })
 
   it('baseUrl/apiKey를 직접 지정할 수 있다', async () => {
-    process.env.QWEN_BASE_URL = 'https://llm.example.com/v1'
-    process.env.QWEN_API_KEY = 'test-api-key'
+    process.env.BIZROUTER_BASE_URL = 'https://llm.example.com/v1'
+    process.env.BIZROUTER_API_KEY = 'test-api-key'
+    process.env.BIZROUTER_MODEL = 'qwen-turbo'
     const { chatCompletion } = require('@/lib/ai/provider')
 
     ;(global.fetch as jest.Mock).mockResolvedValue({
@@ -93,8 +96,8 @@ describe('lib/ai/provider', () => {
   })
 
   it('설정이 없으면 에러를 던진다', async () => {
-    delete (process.env as Record<string, string | undefined>).QWEN_BASE_URL
-    delete (process.env as Record<string, string | undefined>).QWEN_API_KEY
+    delete (process.env as Record<string, string | undefined>).BIZROUTER_BASE_URL
+    delete (process.env as Record<string, string | undefined>).BIZROUTER_API_KEY
     const { chatCompletion } = require('@/lib/ai/provider')
 
     await expect(chatCompletion({ messages: [{ role: 'user', content: 'hi' }] }))
@@ -102,8 +105,9 @@ describe('lib/ai/provider', () => {
   })
 
   it('API 응답이 ok가 아니면 에러를 던진다', async () => {
-    process.env.QWEN_BASE_URL = 'https://llm.example.com/v1'
-    process.env.QWEN_API_KEY = 'test-api-key'
+    process.env.BIZROUTER_BASE_URL = 'https://llm.example.com/v1'
+    process.env.BIZROUTER_API_KEY = 'test-api-key'
+    process.env.BIZROUTER_MODEL = 'qwen-turbo'
     const { chatCompletion } = require('@/lib/ai/provider')
 
     ;(global.fetch as jest.Mock).mockResolvedValue({

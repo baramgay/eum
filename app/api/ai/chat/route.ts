@@ -326,7 +326,7 @@ export async function POST(req: NextRequest) {
     console.error('[ai/chat] 실패:', msg)
     const friendly =
       msg.includes('not configured') || msg.includes('LLM API')
-        ? 'AI 엔진에 연결할 수 없습니다. 관리자에게 LLM(DeepSeek) 설정을 확인해 주세요.'
+        ? 'AI 엔진에 연결할 수 없습니다. 관리자에게 LLM(BizRouter) 설정을 확인해 주세요.'
         : msg
     return NextResponse.json({ error: friendly }, { status: 500 })
   }

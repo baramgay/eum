@@ -9,7 +9,6 @@ describe('getEmbedding', () => {
     jest.resetModules()
     delete process.env.EMBEDDING_API_KEY
     delete process.env.EMBEDDING_BASE_URL
-    delete process.env.QWEN_BASE_URL
   })
 
   it('EMBEDDING_API_KEY가 없으면 null을 반환한다', async () => {

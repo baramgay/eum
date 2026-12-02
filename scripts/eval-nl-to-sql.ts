@@ -6,7 +6,7 @@
  *
  * 각 자연어 질문에 대해 generateSql 을 호출하고,
  * 생성된 SQL의 AST 안전성(validateSqlAst), 예상 테이블 포함 여부, LIMIT 상한 등을 평가합니다.
- * 실제 LLM 호출이 필요하므로 DEEPSEEK_API_KEY(또는 QWEN_API_KEY/QWEN_BASE_URL) 환경변수가 있어야 합니다.
+ * 실제 LLM 호출이 필요하므로 BIZROUTER_API_KEY 환경변수가 있어야 합니다.
  */
 import { createClient } from '@supabase/supabase-js'
 import { generateSql, validateSqlAst } from '../lib/ai/nl-to-sql'
@@ -51,8 +51,8 @@ async function main() {
     process.exit(1)
   }
 
-  if (!process.env.DEEPSEEK_API_KEY && !process.env.QWEN_API_KEY) {
-    console.warn('LLM API 키(DEEPSEEK_API_KEY)가 설정되지 않았습니다. LLM 호출 없이 안전성 검사만 스킵합니다.')
+  if (!process.env.BIZROUTER_API_KEY) {
+    console.warn('LLM API 키(BIZROUTER_API_KEY)가 설정되지 않았습니다. LLM 호출 없이 안전성 검사만 스킵합니다.')
   }
 
   const supabase = createClient(url, key)

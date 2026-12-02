@@ -29,21 +29,21 @@ export async function GET() {
     checks.push({ name: 'supabase', status: 'fail', message: e instanceof Error ? e.message : 'unknown error' })
   }
 
-  // Qwen/LLM 엔드포인트 도달성 확인 (선택)
-  if (env.QWEN_BASE_URL) {
+  // LLM(BizRouter) 엔드포인트 도달성 확인 (키가 설정된 경우만)
+  if (env.BIZROUTER_API_KEY) {
     try {
-      const res = await fetch(env.QWEN_BASE_URL, { method: 'HEAD' })
+      const res = await fetch(env.BIZROUTER_BASE_URL, { method: 'HEAD' })
       checks.push({
-        name: 'qwen',
+        name: 'llm',
         status: res.status > 0 ? 'ok' : 'fail',
         message: `status ${res.status}`,
       })
     } catch (e) {
       status = 'degraded'
-      checks.push({ name: 'qwen', status: 'fail', message: e instanceof Error ? e.message : 'unreachable' })
+      checks.push({ name: 'llm', status: 'fail', message: e instanceof Error ? e.message : 'unreachable' })
     }
   } else {
-    checks.push({ name: 'qwen', status: 'skipped', message: 'QWEN_BASE_URL not configured' })
+    checks.push({ name: 'llm', status: 'skipped', message: 'BIZROUTER_API_KEY not configured' })
   }
 
   const allFailed = checks.every(c => c.status === 'fail')
