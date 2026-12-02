@@ -33,8 +33,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<Supabase anon key>
 SUPABASE_SERVICE_ROLE_KEY=<Supabase service role key>
 COLLECTION_SECRET=<32바이트 이상 AES-256 암호화 키>
 NEXT_PUBLIC_APP_URL=http://localhost:3001
-DEEPSEEK_API_KEY=<DeepSeek API key>      # 기본 LLM (모델 deepseek-flash)
-# QWEN_API_KEY / QWEN_BASE_URL / QWEN_MODEL  # 선택: 예비 LLM
+BIZROUTER_API_KEY=<BizRouter API key>    # 기본 LLM (BizRouter 경유, 모델 openai/gpt-6-luna)
 NEXT_PUBLIC_KAKAO_MAP_KEY=<카카오 JavaScript 키>
 RESEND_API_KEY=<Resend API key>
 RESEND_FROM_EMAIL=<발신 이메일>
@@ -109,7 +108,7 @@ Supabase 대시보드 SQL 에디터에서 파일 번호 순서대로 실행하�
 | 데이터 가공 | `/process` | 규칙 기반 가공 파이프라인 |
 | 온톨로지 | `/ontology` | 시맨틱 그래프 + 정착잠재지수 분석 |
 | 자연어 질의 | `/nlquery` | 룰 기반 의도 매핑 |
-| AI 채팅 | `/ai` | Qwen AI 연계 |
+| AI 채팅 | `/ai` | AI 연계(BizRouter) |
 | 데이터 수집 | `/collect` | 외부 API/CSV 자동 수집 스케줄러 |
 | 공개 API 관리 | `/openapi` | API 키 발급·통계 |
 | 공개 API | `/api/v1/datasets/*` | API 키 인증 공개 엔드포인트 |

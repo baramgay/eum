@@ -13,7 +13,7 @@ describe('lib/env', () => {
     const { env } = require('@/lib/env')
     expect(env.NEXT_PUBLIC_SUPABASE_URL).toBe('https://test.supabase.co')
     expect(env.NEXT_PUBLIC_APP_URL).toBe('http://localhost:3001')
-    expect(env.QWEN_MODEL).toBe('qwen-turbo')
+    expect(env.BIZROUTER_MODEL).toBe('openai/gpt-6-luna')
     expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe('test-service-role-key')
   })
 

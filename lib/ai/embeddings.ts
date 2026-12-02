@@ -6,7 +6,7 @@ export interface EmbeddingOptions {
 }
 
 /**
- * OpenAI/Qwen 호환 임베딩 API를 호출한다.
+ * OpenAI 호환 임베딩 API를 호출한다.
  *
  * - EMBEDDING_API_KEY가 없으면 null을 반환하고 키워드 검색 폭로드를 탄다.
  * - API 오류 시에도 null을 반환해 폭로한다.
@@ -16,7 +16,7 @@ export async function getEmbedding(
   options: EmbeddingOptions = {},
 ): Promise<number[] | null> {
   const apiKey = env.EMBEDDING_API_KEY
-  const baseUrl = env.EMBEDDING_BASE_URL ?? env.QWEN_BASE_URL
+  const baseUrl = env.EMBEDDING_BASE_URL
   const model = options.model ?? env.EMBEDDING_MODEL ?? 'text-embedding-v3'
 
   if (!apiKey || !baseUrl) {

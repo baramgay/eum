@@ -12,7 +12,7 @@ jest.mock('@/lib/supabase/server', () => ({
 }))
 
 jest.mock('@/lib/env', () => ({
-  env: { QWEN_BASE_URL: '' },
+  env: { BIZROUTER_API_KEY: '' },
 }))
 
 describe('GET /api/health', () => {

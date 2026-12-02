@@ -1,9 +1,11 @@
 import { env } from '@/lib/env'
 import { generateTraceId, logLlmCall, logLlmEvent } from './tracing'
 
-export type LlmProviderName = 'deepseek' | 'qwen' | 'local'
+export type LlmProviderName = 'bizrouter' | 'local'
 
-const PROVIDERS: LlmProviderName[] = ['deepseek', 'qwen', 'local']
+const BIZROUTER_FALLBACK_MODEL = 'bizrouter/deepseek-v4.1-flash'
+
+const PROVIDERS: LlmProviderName[] = ['bizrouter', 'local']
 
 export interface ToolCall {
   id: string
@@ -55,21 +57,13 @@ function getProviderConfig(
   overrides: { baseUrl?: string; apiKey?: string; model?: string } = {},
 ): ProviderConfig | null {
   switch (name) {
-    case 'deepseek':
+    case 'bizrouter':
       return {
         name,
-        apiKey: overrides.apiKey ?? env.DEEPSEEK_API_KEY,
-        baseUrl: overrides.baseUrl ?? env.DEEPSEEK_BASE_URL ?? 'https://api.deepseek.com',
-        model: overrides.model ?? env.DEEPSEEK_MODEL,
-        isConfigured: !!(overrides.apiKey ?? env.DEEPSEEK_API_KEY),
-      }
-    case 'qwen':
-      return {
-        name,
-        apiKey: overrides.apiKey ?? env.QWEN_API_KEY,
-        baseUrl: overrides.baseUrl ?? env.QWEN_BASE_URL ?? '',
-        model: overrides.model ?? env.QWEN_MODEL,
-        isConfigured: !!(env.QWEN_API_KEY && env.QWEN_BASE_URL),
+        apiKey: overrides.apiKey ?? env.BIZROUTER_API_KEY,
+        baseUrl: overrides.baseUrl ?? env.BIZROUTER_BASE_URL,
+        model: overrides.model ?? env.BIZROUTER_MODEL,
+        isConfigured: !!(overrides.apiKey ?? env.BIZROUTER_API_KEY),
       }
     case 'local':
       return {
@@ -115,8 +109,11 @@ async function callOpenAiCompatible(
     temperature: options.temperature ?? 0.3,
   }
 
-  // DeepSeek은 사고 모드가 기본 — 켜 두면 비용·지연이 늘고 도구 호출 때 reasoning_content를 되돌려 보내야 한다
-  if (config.name === 'deepseek') body.thinking = { type: 'disabled' }
+  // 추론 토큰이 max_tokens를 다 쓰면 빈 답이 나오므로 effort를 낮추고 상한을 1024 이상으로 둔다
+  if (config.name === 'bizrouter') {
+    body.reasoning_effort = 'low'
+    body.max_tokens = Math.max(body.max_tokens as number, 1024)
+  }
 
   if (options.tools && options.tools.length > 0) {
     body.tools = options.tools
@@ -131,6 +128,7 @@ async function callOpenAiCompatible(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...(config.name === 'bizrouter' ? { 'X-Title': 'EUM Platform' } : {}),
       ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
     },
     body: JSON.stringify(body),
@@ -163,7 +161,7 @@ export async function chatCompletionGateway(
   options: GatewayCompletionOptions,
 ): Promise<GatewayCompletionResult> {
   const traceId = options.traceId ?? generateTraceId()
-  const primary = options.preferred ?? env.PRIMARY_LLM_PROVIDER ?? 'deepseek'
+  const primary = options.preferred ?? env.PRIMARY_LLM_PROVIDER ?? 'bizrouter'
   const order = buildProviderOrder(primary)
 
   let lastError: Error | undefined
@@ -182,7 +180,14 @@ export async function chatCompletionGateway(
     if (!config || !config.isConfigured) continue
 
     try {
-      const result = await callOpenAiCompatible(config, options)
+      let result: GatewayCompletionResult
+      try {
+        result = await callOpenAiCompatible(config, options)
+      } catch (e) {
+        // BizRouter 기본 모델 실패 시 폴백 모델로 1회만 재시도
+        if (config.name !== 'bizrouter' || config.model === BIZROUTER_FALLBACK_MODEL) throw e
+        result = await callOpenAiCompatible({ ...config, model: BIZROUTER_FALLBACK_MODEL }, options)
+      }
       const duration = logDuration()
 
       void logLlmEvent({

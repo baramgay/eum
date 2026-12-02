@@ -281,7 +281,7 @@ const SECTIONS: Section[] = [
     id: 'ai', title: 'AI 질의',
     blocks: [
       { type: 'h', text: '자연어 기반 데이터 조회' },
-      { type: 'p', text: '자연어로 질문하면 의도를 파악해 해당 데이터를 표 또는 차트로 반환합니다. 룰 기반 의도 매칭과 Qwen AI 모델을 결합해 공공망 환경에서도 동작합니다.' },
+      { type: 'p', text: '자연어로 질문하면 의도를 파악해 해당 데이터를 표 또는 차트로 반환합니다. 룰 기반 의도 매칭과 AI 모델을 결합합니다. AI 답변은 BizRouter(국내 LLM 게이트웨이)를 거쳐 OpenAI GPT-6 Luna 모델로 생성됩니다.' },
       { type: 'sub', text: '지원 의도 (Intent)' },
       { type: 'ul', items: [
         '정착잠재지수: "청년 정착잠재 순위", "어디가 살기 좋아"',
@@ -531,7 +531,7 @@ const UPDATE_LOG = [
     'status.html 최신 상태(3단계 완료·탭별 현황·산출물) 갱신',
   ]},
   { date: '2026-06-12', items: [
-    'Qwen AI 모델 연동 (qwen-turbo) — 자연어 질의 향상',
+    'AI 모델 연동(BizRouter 경유 OpenAI GPT-6 Luna) — 자연어 질의 향상',
     'Lucide SVG 아이콘 시스템 적용 — 이모지 전면 교체',
     'Phase 5: 수집·가공·활용·연계 4대 모듈 추가',
     '헤더 2단 레이아웃으로 개편 (탭 오버플로우 해결)',

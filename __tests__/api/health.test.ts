@@ -26,8 +26,8 @@ describe('/api/health', () => {
     return { createServiceClient: createServiceClient as jest.Mock, GET }
   }
 
-  it('Supabase와 Qwen이 모두 정상이면 ok를 반환한다', async () => {
-    process.env.QWEN_BASE_URL = 'https://llm.example.com'
+  it('Supabase와 LLM이 모두 정상이면 ok를 반환한다', async () => {
+    process.env.BIZROUTER_API_KEY = 'k'
     const { createServiceClient, GET } = getMocks()
     mockSupabase(createServiceClient, true)
     ;(global.fetch as jest.Mock).mockResolvedValue({ status: 200 })
@@ -38,11 +38,11 @@ describe('/api/health', () => {
     expect(res.status).toBe(200)
     expect(body.status).toBe('ok')
     expect(body.checks).toContainEqual(expect.objectContaining({ name: 'supabase', status: 'ok' }))
-    expect(body.checks).toContainEqual(expect.objectContaining({ name: 'qwen', status: 'ok' }))
+    expect(body.checks).toContainEqual(expect.objectContaining({ name: 'llm', status: 'ok' }))
   })
 
   it('Supabase 연결에 실패하면 degraded를 반환한다', async () => {
-    process.env.QWEN_BASE_URL = 'https://llm.example.com'
+    process.env.BIZROUTER_API_KEY = 'k'
     const { createServiceClient, GET } = getMocks()
     createServiceClient.mockResolvedValue({
       rpc: jest.fn().mockResolvedValue({ error: new Error('fail') }),
@@ -61,8 +61,8 @@ describe('/api/health', () => {
     expect(body.checks).toContainEqual(expect.objectContaining({ name: 'supabase', status: 'fail' }))
   })
 
-  it('QWEN_BASE_URL이 없으면 qwen 체크를 건�다', async () => {
-    delete (process.env as Record<string, string | undefined>).QWEN_BASE_URL
+  it('BIZROUTER_API_KEY가 없으면 llm 체크를 건�다', async () => {
+    delete (process.env as Record<string, string | undefined>).BIZROUTER_API_KEY
     const { createServiceClient, GET } = getMocks()
     mockSupabase(createServiceClient, true)
 
@@ -70,11 +70,11 @@ describe('/api/health', () => {
     const body = await res.json()
 
     expect(body.status).toBe('ok')
-    expect(body.checks).toContainEqual(expect.objectContaining({ name: 'qwen', status: 'skipped' }))
+    expect(body.checks).toContainEqual(expect.objectContaining({ name: 'llm', status: 'skipped' }))
   })
 
-  it('Qwen에 네트워크 오류가 발생하면 degraded를 반환한다', async () => {
-    process.env.QWEN_BASE_URL = 'https://llm.example.com'
+  it('LLM에 네트워크 오류가 발생하면 degraded를 반환한다', async () => {
+    process.env.BIZROUTER_API_KEY = 'k'
     const { createServiceClient, GET } = getMocks()
     mockSupabase(createServiceClient, true)
     ;(global.fetch as jest.Mock).mockRejectedValue(new Error('network error'))
@@ -84,6 +84,6 @@ describe('/api/health', () => {
 
     expect(res.status).toBe(503)
     expect(body.status).toBe('degraded')
-    expect(body.checks).toContainEqual(expect.objectContaining({ name: 'qwen', status: 'fail' }))
+    expect(body.checks).toContainEqual(expect.objectContaining({ name: 'llm', status: 'fail' }))
   })
 })
